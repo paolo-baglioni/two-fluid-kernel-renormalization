@@ -1,0 +1,55 @@
+# hmc-code — HMC of the one-hidden-layer network, one command per run
+
+Restructured copy of the sampler of `~/hmc-nn-debug` (NUTS via numpyro / jax, step size and mass matrix
+adapted in the warmup; single precision by default, `--float64` for double). All parameters are given on
+the command line; `main.py` creates the run folder `../hmc-runs/<name>/` with `parameters.json` and appends
+the observables to it while sampling. It only prints to stdout: the sbatch scripts redirect it to
+`<folder>/output.txt`. Every saved sample gives the train loss, the test loss and
+the bulk renormalization `Q` (and, with `--saveCondensate`, the number of condensed units). Analysis elsewhere.
+
+## Files
+- `main.py` — the run (`python main.py -h` lists the options).
+- `jobSetup.ipynb` — writes the SLURM scripts `sbatch/<name>.bash` for a list of command lines; each script
+  just runs `python3 main.py <options>`.
+- `data.py` — MNIST / Fashion-MNIST / CIFAR two-class tasks (same subset and normalization as deepbays, labels ±1;
+  Fashion-MNIST classes: 0 T-shirt/top, 1 Trouser, 2 Pullover, 3 Dress, 4 Coat, 5 Sandal, 6 Shirt, 7 Sneaker, 8 Bag, 9 Ankle boot),
+  single-index teacher `y = g(w*·x/√N0)` with Gaussian inputs (`--task single_index --teacherAct erf|relu`).
+  The data live in `../data` (default `--dataDir`, torchvision layout: `MNIST/`, `FashionMNIST/`,
+  `cifar-10-batches-py/`); torchvision downloads a missing dataset there on first use.
+- `observables.py` — readout posterior given `W` (`v̄`, `Cov`) → `Q`, condensed units; collapsed likelihood.
+- `BNNclass.py`, `functions.py`, `environment.yml` — unchanged from `hmc-nn-debug`.
+
+## Run
+```
+conda activate for-numpyro
+python main.py --task mnist --labels 4 9 --P 1000                 # erf, N1 = 1000, T = 0.05, l0 = l1 = 1
+python main.py --task mnist --labels 0 1 --P 4000 --act relu --saveCondensate
+python main.py --task fashion --labels 0 6 --P 1000                # Fashion-MNIST T-shirt/top vs Shirt
+python main.py --task single_index --N0 40 --N1 500 --P 2000      # Fig. 2(e): erf teacher, Gaussian inputs
+python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16        # Fig. 3: l1 = s, T = 0.05/s
+python main.py --task cifar --labels 0 1 --N0 3072 --P 1000 --act relu --s 1000
+python main.py --task mnist --labels 4 9 --P 4000 --collapsed     # readouts integrated analytically (SM)
+python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 1000 --float64   # double precision (slower on GPU)
+```
+Chain length: `--epochs` trajectories in total, of which `--warmup` are warmup (defaults 5e7 and 1000:
+sampling then goes on until the walltime stops the job), one sample saved every `--savingStep` trajectories,
+outputs flushed every `--bufferSize` saved samples.
+
+## Output of a run (`../hmc-runs/<name>/`, one value per saved sample)
+- `parameters.json` — the parameters (including the command line); `output.txt` — the log, written by the
+  `>` redirection of the sbatch script (locally: `python main.py ... > ../hmc-runs/<name>/output.txt`).
+- `trainLoss.npy`, `testLoss.npy` — MSE of the sampled network (`--collapsed`: of the exact conditional predictor).
+- `Q.npy` — `Q = l1 ⟨v̄_i² + Cov_ii⟩` over the bulk units; a unit is condensed if `|v̄_i| √l1 > --thr` (default 3).
+- `nCondensed.npy` — number of condensed units, only with `--saveCondensate`.
+- `lastConfig.npz` — the last saved weights (`w1`, `w_out`).
+- `checkpoint.pkl` — the full sampler state after the last stint (weights, momentum, step size, mass matrix,
+  stint counter), rewritten atomically after every stint.
+
+## Starting procedure (automatic, printed at the top of the output)
+- Folder already holds the train / test histories and `checkpoint.pkl` → **restart**: the last configuration and
+  the sampler state are loaded, the chain continues and appends to the same files (the trajectories are the
+  same an uninterrupted run would have produced; rows written after the last checkpoint by a job killed
+  mid-stint are dropped first). A larger `--epochs` extends a finished run; `parameters.json` records every restart.
+- Otherwise → **start from scratch**. `--fresh` forces this even if a checkpoint exists.
+
+So after the walltime kills a job, just submit the same sbatch file again.

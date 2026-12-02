@@ -1,0 +1,18 @@
+# Python / Jupyter caches
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.virtual_documents/
+.jupyter/
+
+# macOS
+.DS_Store
+
+# SLURM job reports (written by the cluster, not needed to run)
+report/
+
+# run outputs never live in the repo, but just in case
+*.npy
+*.npz
+*.pkl
+output*.txt
