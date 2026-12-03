@@ -1,0 +1,26 @@
+from .theory_1HL_FC_single_output import FC_1HL
+from .theory_1HL_FC_single_output_corrections import FC_1HL_corrected
+from .theory_1HL_FC_single_output_nonodd import FC_1HL_nonodd
+from .theory_1HL_FC_nonodd_zerotemp import FC_1HL_nonodd_zerotemp, FC_1HL_nonodd_nonzerotemp, get_action_terms
+#from .theory_1HL_FC_single_output_cuda import FC_1HL_cuda
+from .theory_1HL_FC_multiple_output import FC_1HL_multiclass
+from .theory_2HL_FC_single_output_nonodd import FC_2HL_nonodd
+from .theory_deep_FC_nested import FC_deep_nested
+from .theory_deep_FC_vanilla import FC_deep_vanilla
+from .theory_deep_CNN import CNN_deep, CONV_deep
+from .theory_deep_FC_multioutput import FC_deep_multioutput
+from .theory_deep_CNN_multioutput import CNN_deep_multioutput
+from .theory_deep_CNN_joint import CNN_deep_joint
+from .theory_deep_CNN_joint_multioutput import CNN_deep_joint_multioutput
+from .theory_deep_CNN_joint_classification import CNN_deep_joint_classifier
+from .theory_cnn_joint_finite_width import CNNJointFiniteWidth
+from .theory_cnn_joint_mcmc import CNNJointMCMC
+from .theory_cnn_reduced_mean import CNNReducedMean
+from .theory_deep_classification import FC_deep_classifier, CNN_deep_classifier
+from .theory_deep_FC_vanilla_singleOrderParam import FC_deep_vanilla_singleOrderParam
+from .theory_deep_nonodd_nomeanfluct import FC_deep_nonodd_nomeanfluct
+from .theory_2HL_FC_full import FC_2HL_full
+from .theory_deep_FC_full import FC_deep_full
+from .theory_1HL_CONV import CONV_1HL, validation_CONV_1HL
+from .theory_1HL_1DCONV import CONV_1HL
+#from .theory_1HL_extras import FC_1HL_spectral, FC_1HL_multitask
