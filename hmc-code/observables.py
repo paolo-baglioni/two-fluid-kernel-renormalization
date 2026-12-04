@@ -57,7 +57,9 @@ def collapsed_loglik(Phi, y, l1, T):
 
 
 def make_readout_observables(features, l1, T, thr, x, y, xt, yt):
-    """f(params) -> dict(Q, nCondensed, trainLossExact, testLossExact) for one sample of the hidden weights."""
+    """f(params) -> dict(Q, nCondensed, trainLossExact, testLossExact, readoutMean) for one sample of the hidden weights.
+    readoutMean = vbar sqrt(l1), the conditional readout means of the N1 units in prior standard deviations (unsorted,
+    in the order of the units; saved with --saveReadouts, for the sorted spectrum of Fig. 1c)."""
     P = x.shape[0]
 
     def f(params):
@@ -88,7 +90,8 @@ def make_readout_observables(features, l1, T, thr, x, y, xt, yt):
         Q = l1 * jnp.sum(jnp.where(bulk, second, 0.0)) / jnp.maximum(jnp.sum(bulk), 1)
         return dict(Q=Q, nCondensed=jnp.sum(condensed).astype(jnp.float32),
                     trainLossExact=jnp.mean((Phi @ vbar - y) ** 2 + sig2_tr),
-                    testLossExact=jnp.mean((Phit @ vbar - yt) ** 2 + sig2_te))
+                    testLossExact=jnp.mean((Phit @ vbar - yt) ** 2 + sig2_te),
+                    readoutMean=(vbar * jnp.sqrt(l1)).astype(jnp.float32))
 
     return f
 

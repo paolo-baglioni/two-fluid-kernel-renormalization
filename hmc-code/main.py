@@ -12,6 +12,7 @@ and appends the observables to it while it samples.  It prints to stdout only (r
     python main.py --task cifar --labels 0 1 --N0 3072 --P 1000 --act relu --s 1000
     python main.py --task mnist --labels 4 9 --P 4000 --collapsed             # readouts integrated analytically
     python main.py --task mnist --labels 4 9 --P 4000 --saveCondensate        # also save n. of condensed units
+    python main.py --task mnist --labels 4 9 --P 4000 --saveReadouts          # also save the readouts vbar (Fig. 1c)
 
 Model:  f(x) = N1^-1/2 sum_i v_i act(w_i . x / sqrt(N0)),  w_i ~ N(0, 1/l0), v_i ~ N(0, 1/l1), Gaussian likelihood
 of variance T (deeper networks with --L).  Sampler: NUTS (numpyro) on all the weights, as hmc-nn-debug/main.py,
@@ -29,6 +30,8 @@ Output in ../hmc-runs/<name>/ (NpyAppendArray files, one value per saved sample)
     Q.npy                         bulk renormalization  Q = l1 < vbar_i^2 + Cov_ii >  over the non-condensed units
                                   (readouts given W, observables.py; a unit is condensed if |vbar_i| sqrt(l1) > thr)
     nCondensed.npy                number of condensed units  (only with --saveCondensate)
+    readoutMean.npy               (samples, N1) float32: conditional readout means vbar_i sqrt(l1) of every unit, in prior
+                                  standard deviations, unsorted (only with --saveReadouts; 4 N1 bytes per saved sample)
     lastConfig.npz                the last saved configuration of the weights (w1, w_out)
     checkpoint.pkl                full sampler state after the last stint (weights, step size, mass matrix, stint)
 Starting procedure (printed at the top of the output): if the folder already holds the train / test histories and
@@ -52,7 +55,7 @@ from data import task_name
 
 PARAMETER_KEYS = ["N0", "N1", "L", "l0", "l1", "P", "Pt", "T", "epochs", "warmup", "savingStep", "bufferSize",
                   "task", "act", "labels", "dataSeed", "teacherAct", "dataDir", "s", "collapsed",
-                  "targetAccept", "seed", "float64", "thr", "saveCondensate", "tag", "runsDir"]
+                  "targetAccept", "seed", "float64", "thr", "saveCondensate", "saveReadouts", "tag", "runsDir"]
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -91,6 +94,8 @@ def build_parser():
     g = p.add_argument_group("observables")
     g.add_argument("--thr", type=float, default=3.0, help="condensed unit: |vbar_i| sqrt(l1) > thr (prior standard deviations)")
     g.add_argument("--saveCondensate", action="store_true", help="also save the number of condensed units per sample")
+    g.add_argument("--saveReadouts", action="store_true", help="also save the conditional readout means vbar_i sqrt(l1) of all "
+                   "the units per sample (readoutMean.npy, N1 floats per sample: the readout spectrum of Fig. 1c)")
     g = p.add_argument_group("run folder")
     g.add_argument("--runsDir", type=str, default="../hmc-runs")
     g.add_argument("--tag", type=str, default="hmc", help="prefix of the run name")
@@ -203,7 +208,8 @@ def run(prm):
 
     # OBSERVABLES AND OUTPUT
     readout_fn = jax.jit(obs.make_readout_observables(features, l1, T, prm["thr"], x, y, xt, yt))
-    names = ["trainLoss", "testLoss", "Q"] + (["nCondensed"] if prm["saveCondensate"] else [])
+    names = (["trainLoss", "testLoss", "Q"] + (["nCondensed"] if prm["saveCondensate"] else [])
+             + (["readoutMean"] if prm["saveReadouts"] else []))
     ckpt_path = os.path.join(folder, "checkpoint.pkl")
     ckpt = None
     if prm["resume"]:
@@ -234,14 +240,14 @@ def run(prm):
         nonlocal nSaved
         t0 = time.time()
         r = obs.map_over_samples(readout_fn, samples, L, has_readout)
-        res = {"Q": r["Q"], "nCondensed": r["nCondensed"]}
+        res = {"Q": r["Q"], "nCondensed": r["nCondensed"], "readoutMean": r["readoutMean"]}
         if has_readout:
             res["trainLoss"] = BNNclass.computeMse(bnn, samples, x, y, 1)
             res["testLoss"] = BNNclass.computeMse(bnn, samples, xt, yt, 1)
         else:                                          # collapsed: the exact conditional losses are the losses
             res["trainLoss"], res["testLoss"] = r["trainLossExact"], r["testLossExact"]
         for n in names:
-            out[n].append(np.ascontiguousarray(np.asarray(res[n], dtype=np.float64)))
+            out[n].append(np.ascontiguousarray(np.asarray(res[n], dtype=np.float32 if n == "readoutMean" else np.float64)))
         nSaved += len(res["Q"])
         checkpoint(stint)
         msg = (f" stint {stint:5d}: train {float(jnp.mean(res['trainLoss'])):.5f}  test {float(jnp.mean(res['testLoss'])):.5f}"

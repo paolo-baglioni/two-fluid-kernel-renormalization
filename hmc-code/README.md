@@ -24,6 +24,7 @@ the bulk renormalization `Q` (and, with `--saveCondensate`, the number of conden
 conda activate for-numpyro
 python main.py --task mnist --labels 4 9 --P 1000                 # erf, N1 = 1000, T = 0.05, l0 = l1 = 1
 python main.py --task mnist --labels 0 1 --P 4000 --act relu --saveCondensate
+python main.py --task mnist --labels 4 9 --P 4000 --saveCondensate --saveReadouts   # readout spectrum (Fig. 1c)
 python main.py --task fashion --labels 0 6 --P 1000                # Fashion-MNIST T-shirt/top vs Shirt
 python main.py --task single_index --N0 40 --N1 500 --P 2000      # Fig. 2(e): erf teacher, Gaussian inputs
 python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16        # Fig. 3: l1 = s, T = 0.05/s
@@ -41,6 +42,9 @@ outputs flushed every `--bufferSize` saved samples.
 - `trainLoss.npy`, `testLoss.npy` — MSE of the sampled network (`--collapsed`: of the exact conditional predictor).
 - `Q.npy` — `Q = l1 ⟨v̄_i² + Cov_ii⟩` over the bulk units; a unit is condensed if `|v̄_i| √l1 > --thr` (default 3).
 - `nCondensed.npy` — number of condensed units, only with `--saveCondensate`.
+- `readoutMean.npy` — `(samples, N1)` float32, the conditional readout means `v̄_i √l1` of every unit (prior standard
+  deviations, unsorted), only with `--saveReadouts`: the sorted readout spectrum of Fig. 1(c). 4·N1 bytes per sample
+  (40 MB for 10 000 samples at N1 = 1000).
 - `lastConfig.npz` — the last saved weights (`w1`, `w_out`).
 - `checkpoint.pkl` — the full sampler state after the last stint (weights, momentum, step size, mass matrix,
   stint counter), rewritten atomically after every stint.
