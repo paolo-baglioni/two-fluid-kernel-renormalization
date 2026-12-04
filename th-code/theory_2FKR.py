@@ -15,7 +15,7 @@ deepbays.rkgp.FC_1HL (preprocess / optimize / predict / averageLoss):
     Ypred = gp.predict(Xtest)              # 2F-KR predictor (sectors weighted with e^F(m)); sector=m, "mStar", "kr",
                                            # or "iw": the infinite-width (NNGP) predictor, Q = 1 (also before optimize)
     mse, bias, var = gp.averageLoss(Ytest)
-    gp.readout_spectrum()                  # readouts of the two fluids: condensed |u_a| and bulk sigma_v (Eq. 4)
+    gp.readout_spectrum()                  # readouts of the two fluids: condensed |u_a| and bulk sigma_v (S15)
 
 The theory
 ----------
@@ -32,7 +32,7 @@ With A(Q) = T 1 + Q K / l1 (diagonal in the eigenbasis of K, D_i = T + Q k_i / l
   sector    E_m(Q) = bulk(Q; N1 - m) + log Z_m(Q),   Z_m = int prod_c dmu0(w_c) e^{R_m}                      (S10)
   F(m)      = log(number of assignments) + E_m(Q_m) - E_0(Q_0),   m* = argmax_m F(m),  pi_m ~ e^F(m)         (S12)
   bulk readouts of the sector m:  vbar_i sqrt(l1) ~ N(0, sigma_v^2),  sigma_v^2 = Q_m - 1/(1 + M),
-            M = tr(A^-1 K) / (l1 N1) at Q_m;  thermal variance 1/(1 + M)                       (Eq. 4), (S14)-(S15)
+            M = tr(A^-1 K) / (l1 N1) at Q_m;  thermal variance 1/(1 + M)                               (S15)
 
 Algorithm ("The closure and its algorithm" of the Supplemental Material)
   1. KR: Q_0 minimises S_KR(Q); F(0) = 0.
@@ -67,12 +67,9 @@ Algorithm ("The closure and its algorithm" of the Supplemental Material)
      stationary points of relu (|u| ~ 0.2) are counted as condensed units and collect log N1 each.
      The search stops at the first sector without a condensed solution.
   3. Fluctuations: independent Gaussians q_a = N(wbar_a, Sigma_a), log Z_m >= L_m = <R_m>_q - sum_a KL(q_a || mu0)
-     (S17), Sigma_a^-1 = l0 1 + X^T Lambda_a X / N0 (S19).  Closures:
-       'clip' (the closure of the paper, Eq. 5 / S21, no free parameter):  wbar_a = w0_a,
-               Lambda_a = u_a^2 S_a A^-1 S_a / (l1 N1) + diag[ -c_N u_a sigma''(h_a) r ]_+ ,
-               S_a = diag sigma'(h_a), r = A^-1 (y - f*), c_N = 1/sqrt(l1 N1), u = (1 + M)^-1 b;
-       'rk'   (the two-scalar check mentioned at the end of that section):  wbar_a = rho_a w0_a,
-               Lambda_a = kappa_a 1, (rho_a, kappa_a) on a grid, one sweep over the units (rkRefine: continuous).
+     (S17), Sigma_a^-1 = l0 1 + X^T Lambda_a X / N0 (S19), with the clipped-curvature closure of the paper (S21, no
+     free parameter):  wbar_a = w0_a,  Lambda_a = u_a^2 S_a A^-1 S_a / (l1 N1) + diag[ -c_N u_a sigma''(h_a) r ]_+ ,
+     S_a = diag sigma'(h_a), r = A^-1 (y - f*), c_N = 1/sqrt(l1 N1), u = (1 + M)^-1 b.
      <R_m>_q is a Monte Carlo average over nSamples joint samples (common random numbers, antithetic pairs).
   4. Bulk: at fixed q, Q_m maximises bulk(Q; N1 - m) + L_m(Q)  (per-sector saddle, S11).
   5. Occupation: F(m) with log Z_m -> L_m; assignments N1! / [(N1 - m)! prod_c k_c!] (k_c units in the same basin:
@@ -101,6 +98,9 @@ VERSION = "2026-12-01c"          # saved with every point by main.py.  c = backw
                                  # found while working on a sector replaces the one of its sector).  b = sector normalisation c_m, random direct starts
                                  # and restarts of the new unit, two parent solutions per sector + the line of the
                                  # starts of the paper, early stop of the stalled relaxations of relu, bulk readouts
+                                 # 2026-12-03: the (rho, kappa) closure and the s scan were removed; the results of the closure of the
+                                 # paper are unchanged, so the version (and the points already computed) stay the same.
+CLOSURE = "clip"                 # key of the closure in the sector dicts and in the saved points: the clipped-curvature closure (S21)
 
 
 class _Stalled(Exception):
@@ -118,7 +118,6 @@ class FC_1HL_2FKR():
                  l0: float = 1.0,
                  l1: float = 1.0,
                  act: str = "erf",
-                 closure="clip",            # 'clip', 'rk' or a list of them: closures evaluated on the same directions
                  maxM: int = 12,            # largest number of condensed units explored
                  patience: int = 2,         # stop after this many sectors in a row with F(m) below the best one
                  nSamples: int = 96,        # joint samples of q for <R_m>_q and for the predictor (even: antithetic)
@@ -137,8 +136,6 @@ class FC_1HL_2FKR():
                  collapseTol: float = 1e-3,        # unit back to the prior: l0 |w|^2 / N0 < collapseTol, or
                  thr: float = 3.0,                 # readout |u_a| < thr prior standard deviations (as in hmc-code)
                  cosCopy: float = 0.9,             # units with feature |cos| above this are copies in one basin
-                 rhoGrid=(0.8, 1.0), kappaGrid=(0.3, 1.0, 3.0, 10.0),   # grid of the (rho, kappa) closure (as in the paper)
-                 rkSweeps: int = 1, rkRefine: bool = False,             # rkRefine: continuous refinement after the grid
                  backward: bool = True,     # backward moves: a solution with fewer units found while working on a sector
                  backTol: float = 5.0,      # (units that return to the prior, or one unit removed) replaces the solution
                  maxBack: int = 20,         # of its own sector when its F is larger by backTol nats; at most maxBack times.
@@ -155,9 +152,7 @@ class FC_1HL_2FKR():
         self.kernel = kernels.get_kernel(act)
         self.sigma, self.dsigma, self.d2sigma, self.odd = kernels.get_activation(act)
         self.kinked = act == "relu"                      # piecewise-smooth objective: relaxations stop when they stall
-        self.closures = [closure] if isinstance(closure, str) else list(closure)
-        for c in self.closures:
-            assert c in ("clip", "rk"), "closure must be 'clip' or 'rk'"
+        self.closure = CLOSURE                           # the clipped-curvature closure of the paper (S21)
         self.maxM, self.patience = int(maxM), int(patience)
         self.S = int(nSamples) + int(nSamples) % 2
         self.nJoint, self.nRandom, self.nDirect = int(nJoint), int(nRandom), int(nDirect)
@@ -166,7 +161,6 @@ class FC_1HL_2FKR():
         self.hebbNorms, self.annealNorms, self.betas = tuple(hebbNorms), tuple(annealNorms), tuple(betas)
         assert self.betas[-1] == 1.0, "the annealing schedule must end with beta = 1"
         self.collapseTol, self.thr, self.cosCopy = float(collapseTol), float(thr), float(cosCopy)
-        self.rhoGrid, self.kappaGrid, self.rkSweeps, self.rkRefine = tuple(rhoGrid), tuple(kappaGrid), int(rkSweeps), bool(rkRefine)
         self.maxIter = int(maxIter)
         self.backward, self.backTol, self.maxBack = bool(backward), float(backTol), int(maxBack)
         self.stallWindow, self.stallTol, self.screenIter = int(stallWindow), float(stallTol), int(screenIter)
@@ -222,7 +216,6 @@ class FC_1HL_2FKR():
         self.k_t, self.y_t = torch.from_numpy(self.eigvalK), torch.from_numpy(self.yT)
         self.sqrtN0 = math.sqrt(self.N0)
         self.cN = 1.0 / math.sqrt(self.l1 * self.N1)
-        self._inputEig = None
         self.test = None
         self.sectors, self.F, self.optQ = None, None, None
 
@@ -275,7 +268,7 @@ class FC_1HL_2FKR():
         return 1.0 - 1.0 / Q + r["M"] - r["s2"]
 
     def bulk_readouts(self, Q):
-        """Readouts of a bulk unit at bulk renormalisation Q (Eq. 4, S14-S15), in units of the prior standard deviation:
+        """Readouts of a bulk unit at bulk renormalisation Q (S15), in units of the prior standard deviation:
         conditional means vbar_i sqrt(l1) ~ N(0, sigma_v^2) across the units, sigma_v^2 = Q - 1/(1 + M), thermal
         variance 1/(1 + M), with M = tr(A^-1 K) / (l1 N1) and s^2 = y^T A^-1 K A^-1 y / (l1 N1).  Their sum is Q."""
         D = self.T + (Q / self.l1) * self.eigvalK
@@ -524,7 +517,7 @@ class FC_1HL_2FKR():
         return sorted(out, key=lambda o: -o["J"])
 
     # --------------------------------------------------------------------------------------------------------
-    # step 3: fluctuations (Gaussian closures) -> samples of the condensed weights
+    # step 3: fluctuations (the Gaussian closure) -> samples of the condensed weights
     # --------------------------------------------------------------------------------------------------------
     def _noise(self, m, a):
         """Common random numbers of unit a in sector m: (S, N0), antithetic pairs."""
@@ -543,7 +536,7 @@ class FC_1HL_2FKR():
         return dict(D=D, H=H, C0=C0, R=R.item(), b=b[0], M=M[0], u=u[0], r=r)
 
     def _closure_clip(self, W0, Q0, st):
-        """Clipped-curvature closure (Eq. 5, S21): wbar_a = w0_a, Lambda_a = u_a^2 S A^-1 S / (l1 N1) + diag[-c_N u_a sigma'' r]_+."""
+        """Clipped-curvature closure (S21): wbar_a = w0_a, Lambda_a = u_a^2 S A^-1 S / (l1 N1) + diag[-c_N u_a sigma'' r]_+."""
         m = W0.shape[0]
         Ws, KL, info = np.empty((m, self.S, self.N0)), 0.0, []
         for a in range(m):
@@ -564,66 +557,6 @@ class FC_1HL_2FKR():
             Ws[a] = W0[a][None, :] + self._noise(m, a) @ Linv                  # w = wbar + L^-T xi
             info.append(dict(trSigma=self.l0 * trSigma / self.N0))
         return Ws, KL, info
-
-    def _input_eig(self):
-        if self._inputEig is None:
-            c, V = np.linalg.eigh(self.Xtrain.T @ self.Xtrain / self.N0)
-            self._inputEig = (np.clip(c, 0.0, None), V)
-        return self._inputEig
-
-    def _rk_unit(self, w0, rho, kappa, xi):
-        """(rho, kappa) Gaussian of one unit (wbar = rho w0, Lambda = kappa 1): samples (S, N0) and KL (S17)."""
-        c, V = self._input_eig()
-        prec = self.l0 + kappa * c
-        Wa = rho * w0[None, :] + (xi / np.sqrt(prec)[None, :]) @ V.T
-        KL = 0.5 * float(np.sum(self.l0 / prec - 1.0 + np.log(prec / self.l0))) + 0.5 * self.l0 * rho ** 2 * float(w0 @ w0)
-        return Wa, KL
-
-    def _closure_rk(self, W0, Q0, st):
-        """(rho, kappa) closure: (rho_a, kappa_a) maximise L_m at Q0, unit by unit: grid, then a bounded 1-d
-        refinement in log kappa and in rho within the range of rhoGrid (rkRefine).  Common random numbers make
-        L_m a smooth function of (rho, kappa)."""
-        m = W0.shape[0]
-        D = st["D"]
-        with torch.no_grad():
-            s2 = (self.dsigma(st["H"]) ** 2).mean(0).numpy()                    # <sigma'^2> over the training set
-        kap_est = st["u"].numpy() ** 2 * s2 / (self.l1 * self.N1 * self.T)       # kappa ~ u^2 <sigma'^2> / (l1 N1 T)
-        kg = np.array(self.kappaGrid)
-        par = [(1.0, float(kg[np.argmin(np.abs(np.log(kg) - math.log(max(k, 1e-12))))])) for k in kap_est]
-        rlo, rhi = min(self.rhoGrid), max(self.rhoGrid)
-        xis = [self._noise(m, a) for a in range(m)]
-        units = [self._rk_unit(W0[a], par[a][0], par[a][1], xis[a]) for a in range(m)]
-        CS = self._features_samples(np.stack([u[0] for u in units]))            # (S, P, m)
-        KLs = [u[1] for u in units]
-        for sweep in range(self.rkSweeps):
-            for a in range(m):
-                best = [None]
-
-                def L_of(rho, kappa):
-                    Wa, KLa = self._rk_unit(W0[a], rho, kappa, xis[a])
-                    Ca = self._features_samples(Wa[None])[:, :, 0]              # (S, P)
-                    with torch.no_grad():
-                        CS[:, :, a] = Ca
-                        L = self._Rm(CS, D)[0].mean().item() - (sum(KLs) - KLs[a] + KLa)
-                    if best[0] is None or L > best[0][0]:
-                        best[0] = (L, rho, kappa, Wa, KLa, Ca)
-                    return L
-                for rho in self.rhoGrid:
-                    for kappa in self.kappaGrid:
-                        L_of(rho, kappa)
-                if self.rkRefine:
-                    for _ in range(2):
-                        lk = math.log(best[0][2])
-                        minimize_scalar(lambda x: -L_of(best[0][1], math.exp(x)), method="bounded", options=dict(xatol=0.05, maxiter=12),
-                                        bounds=(max(lk - 2.3, math.log(min(self.kappaGrid) / 30)), min(lk + 2.3, math.log(max(self.kappaGrid) * 30))))
-                        if rlo < rhi:                    # rho stays inside the grid range: a unit with rho -> 0 is
-                            minimize_scalar(lambda x: -L_of(x, best[0][2]), bounds=(rlo, rhi), method="bounded",   # back to
-                                            options=dict(xatol=0.01, maxiter=10))                                  # the prior
-                par[a] = (float(best[0][1]), float(best[0][2]))
-                units[a], KLs[a] = (best[0][3], best[0][4]), best[0][4]
-                CS[:, :, a] = best[0][5]
-        Ws = np.stack([u[0] for u in units])
-        return Ws, float(sum(KLs)), [dict(rho=p[0], kappa=p[1], kappa_est=float(k)) for p, k in zip(par, kap_est)], CS
 
     def _features_samples(self, Ws, X_t=None, rotate=True):
         """Ws (m, S, N0) -> columns phi / sqrt(l1 N1) of every sample as (S, P, m); rotated to the eigenbasis of K
@@ -690,13 +623,12 @@ class FC_1HL_2FKR():
     # --------------------------------------------------------------------------------------------------------
     # one closure of one sector: L_m, Q_m, E_m and the predictions
     # --------------------------------------------------------------------------------------------------------
-    def _evaluate_sector(self, kind, W0, Q0, st, n, predict=True):
+    def _evaluate_sector(self, W0, Q0, st, n, predict=True):
+        """The closure on one solution of step 2: L_m, the per-sector saddle Q_m, E_m, the readouts under q and (predict)
+        the predictions of the sector."""
         t0 = time.time()
-        if kind == "clip":
-            Ws, KL, info = self._closure_clip(W0, Q0, st)
-            CS = self._features_samples(Ws)
-        else:
-            Ws, KL, info, CS = self._closure_rk(W0, Q0, st)
+        Ws, KL, info = self._closure_clip(W0, Q0, st)
+        CS = self._features_samples(Ws)
         with torch.no_grad():
             cond = lambda Q: self._Rm(CS, self._D(Q))[0].mean().item() - KL
             Q, E = self._solve_Q(cond, n, Q0)                                   # step 4: per-sector saddle
@@ -722,7 +654,7 @@ class FC_1HL_2FKR():
         checkpoint : function called with self.sectors after every sector (main.py saves the directions found).
         resume     : for the sectors m = 1, 2, ... already found by an interrupted run, the list of their solutions
                      dict(W0, Q0, J, start) (the sector solution first, then the other parents of the next
-                     sector; a single dict is accepted): their search (step 2) is skipped, the closures are
+                     sector; a single dict is accepted): their search (step 2) is skipped, the closure is
                      evaluated again, the loop continues.
         The sector m is built from the best nParents solutions of the sector m - 1 (those within parentWindow
         nats of the best F): each gives its own candidates, and the largest F among all of them is the sector.
@@ -739,12 +671,11 @@ class FC_1HL_2FKR():
                   bulk=self.bulk_readouts(self.optQ_KR), pred_train=self._predict(self.optQ_KR, None, None, "train"))
         if self.test is not None:
             kr["pred_test"] = self._predict(self.optQ_KR, None, None, "test")
-        for c in self.closures:
-            sec0[c] = kr
+        sec0[CLOSURE] = kr
         self.sectors = [sec0]
         self._print(f" [2FKR] KR saddle: Q = {self.optQ_KR:.5f}, E_0 = {E0:.3f}")
         self._info(f" KR saddle: Q = {self.optQ_KR:.5f}", twin=True)
-        main = self.closures[0]
+        main = CLOSURE
         # parents of a sector: solutions of the previous one.  'line' marks the line of the paper: the solutions
         # obtained from KR with the starts of the paper only, sector after sector (the search of the first version)
         parents = [dict(W0=sec0["W0"], Q0=self.optQ_KR, F=0.0, line=True, ext=True)]
@@ -766,7 +697,7 @@ class FC_1HL_2FKR():
                     continue
                 st = self._zero_fluct_state(r["W0"], r["Q0"])
                 logA, basins = self._log_assignments(st["C0"])
-                sr = self._evaluate_sector(main, r["W0"], r["Q0"], st, self.N1 - k, predict=False)
+                sr = self._evaluate_sector(r["W0"], r["Q0"], st, self.N1 - k, predict=False)
                 sr.pop("_CS")
                 F = logA + sr["E"] - E0
                 ok = bool((np.abs(sr["u"]) > self.thr).all())
@@ -830,9 +761,9 @@ class FC_1HL_2FKR():
             for cand in cands:                           # closure on every solution found: the largest F is kept
                 st = self._zero_fluct_state(cand["W0"], cand["Q0"])
                 logA, basins = self._log_assignments(st["C0"])
-                s = self._evaluate_sector(main, cand["W0"], cand["Q0"], st, self.N1 - m, predict=False)
+                s = self._evaluate_sector(cand["W0"], cand["Q0"], st, self.N1 - m, predict=False)
                 s["F"] = logA + s["E"] - E0
-                self._log_sector(m, main, s, st, cand, basins)
+                self._log_sector(m, s, st, cand, basins)
                 if not (np.abs(s["u"]) > self.thr).all():                    # mean readouts under q inside the prior
                     self._print(f"             discarded: a unit is not condensed (|u| < {self.thr:g} prior standard deviations)")
                     s.pop("_CS")
@@ -858,11 +789,6 @@ class FC_1HL_2FKR():
                 parents.append(line[0])
             sec["alts"] = parents[1:]
             self._add_predictions(sec[main])
-            for c in self.closures[1:]:
-                s = self._evaluate_sector(c, W, Q, st, self.N1 - m)
-                s["F"] = sec["logAssign"] + s["E"] - E0
-                sec[c] = s
-                self._log_sector(m, c, s, st, sec, sec["basins"])
             del st
             self.sectors.append(sec)
             Fs = [s[main]["F"] for s in self.sectors]
@@ -882,16 +808,15 @@ class FC_1HL_2FKR():
             if m - int(np.argmax(Fs)) >= self.patience:      # sectors in a row below the best F
                 break
             m += 1
-        self.set_closure(main)
+        self._set_occupation()
         self.converged = True
         self._print(f" [2FKR] occupation m* = {self.mStar}, Q = {self.optQ:.5f} (KR {self.optQ_KR:.5f}), "
                     f"F = {np.round(self.F, 2)}  ({time.time() - t0:.0f}s)")
 
-    def _log_sector(self, m, c, s, st, cand, basins):
-        self._print(f"      [{c:4s}] from {cand['start']:12s}: F = {s['F']:9.3f}  (L_m = {s['L']:.3f} = <R> {s['R']:.3f} "
+    def _log_sector(self, m, s, st, cand, basins):
+        self._print(f"      [clip] from {cand['start']:12s}: F = {s['F']:9.3f}  (L_m = {s['L']:.3f} = <R> {s['R']:.3f} "
                     f"+- {s['Rstd'] / math.sqrt(self.S):.3f} - KL {s['KL']:.3f}; R_m(W0) = {st['R']:.3f}),  "
-                    f"Q_m = {s['Q']:.4f} (Q0 = {cand['Q0']:.4f}),  |u| = {np.round(np.abs(s['u']), 2)},  basins {basins}  [{s['time']:.0f}s]"
-                    + (f",  (rho, kappa) = {[(round(i['rho'], 2), round(i['kappa'], 3)) for i in s['info']]}" if c == "rk" else ""))
+                    f"Q_m = {s['Q']:.4f} (Q0 = {cand['Q0']:.4f}),  |u| = {np.round(np.abs(s['u']), 2)},  basins {basins}  [{s['time']:.0f}s]")
 
     def setIW(self):
         """Infinite-width (NNGP) predictor: Q = 1, no condensate."""
@@ -901,18 +826,15 @@ class FC_1HL_2FKR():
         if self.test is not None:
             kr["pred_test"] = self._predict(1.0, None, None, "test")
         sec0 = dict(m=0, W0=np.zeros((0, self.N0)), Q0=1.0, J=kr["E"], basins=[], logAssign=0.0)
-        for c in self.closures:
-            sec0[c] = kr
+        sec0[CLOSURE] = kr
         self.sectors = [sec0]
-        self.set_closure(self.closures[0])
+        self._set_occupation()
 
-    def set_closure(self, kind):
-        """Closure used by predict / averageLoss ('clip' or 'rk', among those computed)."""
-        assert kind in self.closures
-        self.closure = kind
-        self.F = np.array([s[kind]["F"] for s in self.sectors])
+    def _set_occupation(self):
+        """F(m), m*, Q and the sector weights pi_m ~ e^F(m) from the sectors found (step 5)."""
+        self.F = np.array([s[CLOSURE]["F"] for s in self.sectors])
         self.mStar = int(np.argmax(self.F))
-        self.optQ = self.sectors[self.mStar][kind]["Q"]
+        self.optQ = self.sectors[self.mStar][CLOSURE]["Q"]
         w = np.exp(self.F - self.F.max())
         self.pi = w / w.sum()                                                   # sector weights pi_m ~ e^F(m)
 
@@ -922,7 +844,7 @@ class FC_1HL_2FKR():
     def readout_spectrum(self, sector="mStar", ranks=None):
         """Sorted conditional readout means |vbar_i| sqrt(l1) of the sector (default m*; 'kr' or 0: KR), in units of the
         prior standard deviation: the m condensed units, |u_a| averaged over q, then the N1 - m bulk units as the
-        order statistics of N(0, sigma_v^2), |vbar|_(i) = sigma_v Phi^-1(1 - (i - 1/2) / (2 (N1 - m)))  (Eq. 4, S15).
+        order statistics of N(0, sigma_v^2), |vbar|_(i) = sigma_v Phi^-1(1 - (i - 1/2) / (2 (N1 - m)))  (S15).
         Returns dict(m, Q, sigma_v, thermal, condensed (m,), bulk (N1 - m,) or the bulk ranks asked, rank (same shape))."""
         from scipy.stats import norm
         m = int({"mStar": self.mStar, "kr": 0}.get(sector, sector))
@@ -943,10 +865,9 @@ class FC_1HL_2FKR():
         if self.test is None or Xt.shape != self.test["X"].shape or not np.array_equal(Xt, self.test["X"]):
             self.computeTestsetKernels(Xt)                                      # new inputs: recompute every sector
             for sec in (self.sectors or []):
-                for c in self.closures:
-                    s = sec[c]
-                    CS = None if s["Ws"] is None else self._features_samples(s["Ws"])
-                    s["pred_test"] = self._predict(s["Q"], CS, s["Ws"], "test")
+                s = sec[CLOSURE]
+                CS = None if s["Ws"] is None else self._features_samples(s["Ws"])
+                s["pred_test"] = self._predict(s["Q"], CS, s["Ws"], "test")
         return "test"
 
     def predict(self, Xtest, sector=None):

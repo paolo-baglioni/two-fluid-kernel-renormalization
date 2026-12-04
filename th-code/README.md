@@ -11,7 +11,8 @@ One run = a list of couples `(N1, P)`; at every couple it computes three predict
 them in different files: infinite width (`iw`), kernel renormalization (`kr`) and two-fluid KR (`2fkr`).
 
 ## Files
-- `main.py` — the run (`python main.py -h` lists the options).
+- `main.py` — the run (`python main.py -h` lists the options).  2026-12-03: the `(ρ, κ)` closure and the `--s` scan
+  were removed (the paper has neither); the results of the closure are unchanged.
 - `theory_2FKR.py` — the theory: class `FC_1HL_2FKR` with the deepbays interface
   (`preprocess` / `optimize` / `predict` / `averageLoss`, plus `readout_spectrum`). One hidden layer only.
 - `kernels.py` — NNGP kernels (erf, relu; deepbays conventions) and activations with their derivatives.
@@ -28,8 +29,6 @@ conda activate for-numpyro                                   # numpy, scipy, tor
 python main.py --task mnist --labels 4 9 --N1 1000 --P 500 1000 2000 4000         # N fixed, P changes
 python main.py --task mnist --labels 0 1 --N1 250 500 1000 2000 --P 1000          # P fixed, N changes
 python main.py --task mnist --labels 4 9 --N1 500 1000 2000 --P 1000 2000 4000    # alpha = P/N1 = 2 fixed
-python main.py --task mnist --labels 0 1 --N1 1000 --P 1000 --act relu --s 16     # lambda1 = s, T = 0.05 / s
-python main.py --task mnist --labels 4 9 --N1 1000 --P 1000 2000 --closure clip rk   # both closures
 python main.py --task mnist --labels 4 9 --N1 1000 --P 500 1000 2000 4000 --maxM 0   # infinite width and KR only
 ```
 (after `--maxM 0` the `2fkr` files repeat `kr`; the same command without it later adds the 2F-KR to those points.)
@@ -44,8 +43,7 @@ python main.py --task mnist --labels 4 9 --N1 1000 --P 500 1000 2000 4000 --maxM
 | `NPlist-2fkr-..._N1_a1-a2-.._P_b1-b2-..` | nothing | both | `P` |
 
 The rest of the name is the one of the HMC runs (`<task><labels>_<act>_N0_.._L_1_l0_.._l1_.._Pt_.._T_..`), followed
-by what changes the result when it is not the default: `_s_..`, `_closure_rk` / `_closure_clip-rk`, `_rkRefine`,
-`_thr_..`, `_dataSeed_..`, `_seed_..`. The numerical options (`maxM`, `patience`, `nSamples`, `nJoint`, `nParents`,
+by what changes the result when it is not the default: `_thr_..`, `_dataSeed_..`, `_seed_..`. The numerical options (`maxM`, `patience`, `nSamples`, `nJoint`, `nParents`,
 `nRandom`, `nDirect`, `nHop`) are not in the name: they are saved with every point together with the version of
 `theory_2FKR.py`, and a note is printed when a point found in the folder was computed with different ones
 (points computed before the present version, `2026-12-01c`, are reported in this way; `--fresh` recomputes them).
@@ -58,7 +56,7 @@ files written by the deepbays scripts.
   depend on `N1`): rows `[x, mse, bias, variance, N1, P]`.
 - `trainLoss-kr.npy`, `testLoss-kr.npy` — KR (sector `m = 0`): rows `[x, mse, bias, variance, N1, P]`.
   `orderParams-kr.npy` — rows `[x, Q_KR, N1, P]`.
-- `trainLoss-2fkr.npy`, `testLoss-2fkr.npy` — 2F-KR with the closure of the paper (Eq. 5), same rows.
+- `trainLoss-2fkr.npy`, `testLoss-2fkr.npy` — 2F-KR with the clipped-curvature closure of the paper (S21), same rows.
   `mse = bias + variance` of the Bayesian predictor; the sectors are weighted with `e^F(m)` (in practice `m*`).
 - `trainLossBand-2fkr.npy`, `testLossBand-2fkr.npy` — rows `[x, mse(m*−1), mse(m*), mse(m*+1), N1, P]`: the band of
   Fig. 2 of the Letter (`nan` where the sector does not exist).
@@ -69,7 +67,6 @@ files written by the deepbays scripts.
   is their thermal variance; `|u_a|` are the condensed readouts of the sector `m*` (`nan` if `m* = 0`).
 - `sectors-2fkr.json` — for every point, every sector: `F(m)`, `Q_m`, losses, readouts `|u_a|`, bulk readouts,
   norms, basins, ...
-- `*-2fkr-rk.*` — the same for the `(rho, kappa)` closure (`--closure rk`, or `--closure clip rk`).
 - `points/N1_<N1>_P_<P>.json`, `.npz` — one point (`.npz`: the directions `W0` of every sector).
 - `output.txt` — the log of the run, written by `main.py` ("Terminal and log files" below);
   `output_N1_<N1>_P_<P>.txt` — the log of a command with `--point i`.
@@ -199,10 +196,9 @@ the slow part). The cost of a sector grows as `P² m`.
    `hmc-code --thr`. Without the second rule the weak stationary points of relu (`|u| ≈ 0.2`) are counted as
    condensed units and collect `log N1` each. The search stops at the first sector without a condensed solution.
 3. **Fluctuations**: independent Gaussians `q_a = N(w̄_a, Σ_a)`, `Σ_a⁻¹ = λ0 + XᵀΛ_aX/N0` (S19), bound
-   `L_m = ⟨R_m⟩_q − Σ_a KL(q_a‖μ0)` (S17) with 96 joint samples (antithetic, common random numbers).
-   `clip` (the closure of the paper): `w̄_a = w⁰_a`, `Λ_a = u_a² S_a A⁻¹ S_a/(λ1 N1) + diag[−c_N u_a σ''(h_a) r]_+`
-   (Eq. 5, S21; no free parameter). `rk` (the two-scalar check of the SM): `w̄_a = ρ_a w⁰_a`, `Λ_a = κ_a 1`,
-   `(ρ_a, κ_a)` on the grid `{0.8, 1} × {0.3, 1, 3, 10}` (`--rkRefine`: continuous refinement).
+   `L_m = ⟨R_m⟩_q − Σ_a KL(q_a‖μ0)` (S17) with 96 joint samples (antithetic, common random numbers), with the
+   clipped-curvature closure of the paper: `w̄_a = w⁰_a`, `Λ_a = u_a² S_a A⁻¹ S_a/(λ1 N1) + diag[−c_N u_a σ''(h_a) r]_+`
+   (S21; no free parameter).
 4. **Bulk**: `Q_m` maximises the bulk term `+ L_m(Q)` at fixed `q` (per-sector saddle, S11).
 5. **Occupation**: `F(m) = log[N1!/((N1−m)! Π_c k_c!)] (+ m log 2 for erf) + E_m − E_0` (S12), `m* = argmax F`. The
    closure is evaluated on every solution found in step 2 and the one with the largest `F` (best variational

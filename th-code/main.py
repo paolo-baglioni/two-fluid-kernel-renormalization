@@ -7,9 +7,8 @@ it is computed.  It prints a few lines per point and writes the full log in the 
     python main.py --task mnist --labels 4 9 --N1 1000 --P 500 1000 2000 4000          # N fixed, P changes
     python main.py --task mnist --labels 0 1 --N1 250 500 1000 2000 --P 1000           # P fixed, N changes
     python main.py --task mnist --labels 4 9 --N1 500 1000 2000 --P 1000 2000 4000     # alpha = P / N1 = 2 fixed
-    python main.py --task mnist --labels 0 1 --N1 1000 --P 1000 --act relu --s 16      # lambda1 = s, T = 0.05 / s
     python main.py --task cifar --labels 0 1 --N0 3072 --N1 1000 --P 1000 2000 --act relu
-    python main.py --task single_index --N0 40 --N1 500 --P 500 1000 2000 --closure clip rk
+    python main.py --task single_index --N0 40 --N1 500 --P 500 1000 2000
 
 Points:  --N1 a1 a2 a3 ... and --P b1 b2 b3 ... give the couples (a1, b1), (a2, b2), (a3, b3), ...  (a single value
 of N1 or of P is repeated for all the couples).  The name of the run starts with what is kept fixed:
@@ -18,8 +17,7 @@ of N1 or of P is repeated for all the couples).  The name of the run starts with
     PFix-...       P is fixed, N1 changes;                                           x axis: N1
     NPlist-...     nothing is fixed (the two lists are written in the name);         x axis: P
 The rest of the name is the one of the HMC runs (<task><labels>_<act>_N0_.._L_1_l0_.._l1_.._Pt_.._T_..), followed by
-what changes the result when it is not the default: _s_.., _closure_rk or _closure_clip-rk, _thr_.., _dataSeed_..,
-_seed_...  The other options (maxM, patience, nSamples, nJoint, nParents, nRandom, nDirect, nHop) and the version of
+what changes the result when it is not the default: _thr_.., _dataSeed_.., _seed_...  The other options (maxM, patience, nSamples, nJoint, nParents, nRandom, nDirect, nHop) and the version of
 theory_2FKR.py are saved with every point, and a note is printed when a point found in the folder was computed
 with different ones.
 
@@ -44,11 +42,10 @@ files of deepbays scripts, plus N1 and P):
     trainLossBand-2fkr.npy, testLossBand-2fkr.npy   the sectors m* - 1, m*, m* + 1 (the band of Fig. 2 of the Letter):
                                             rows [x, mse(m* - 1), mse(m*), mse(m* + 1), N1, P], nan where there is no sector
     orderParams-2fkr.npy                    rows [x, Q_KR, Q_2FKR (sector m*), m*, N1, P, F(m*), number of sectors]
-    readouts-2fkr.npy                       bulk readouts (Eq. 4 of the Letter), in prior standard deviations: rows
+    readouts-2fkr.npy                       bulk readouts (SM Eq. S15), in prior standard deviations: rows
                                             [x, sigma_v KR, sigma_v 2F-KR (sector m*), 1/(1+M) KR, 1/(1+M) 2F-KR, N1, P,
                                              largest and smallest condensed readout |u_a| of the sector m* (nan if m* = 0)]
     sectors-2fkr.json                       for every point: F(m), Q_m, losses, readouts ... of every sector
-    *-2fkr-rk.*                             the same for the (rho, kappa) closure (--closure rk, or clip rk for both)
     points/N1_<N1>_P_<P>.json, .npz         everything about one point (.npz: directions W0 of every sector)
 Messages.  The terminal gets a few lines per point: in blue the line that opens a point (N1, P), in red the line
 that closes it (finished, with the time, or FAILED, with the error: the run then goes on with the next point) and
@@ -98,11 +95,12 @@ import numpy as np
 from data import task_name
 
 PARAMETER_KEYS = ["N0", "N1", "L", "l0", "l1", "P", "Pt", "T", "task", "act", "labels", "dataSeed", "teacherAct", "dataDir",
-                  "s", "closure", "maxM", "patience", "nSamples", "nJoint", "nParents", "nRandom", "nDirect", "nHop", "thr", "rkRefine", "seed",
+                  "maxM", "patience", "nSamples", "nJoint", "nParents", "nRandom", "nDirect", "nHop", "thr", "seed",
                   "tag", "runsDir"]
-SUFFIX = {"clip": "2fkr", "rk": "2fkr-rk"}                      # file names of the two closures
+SUFFIX = "2fkr"                                                 # file names of the 2F-KR arrays
+CLOSURE = "clip"                                                # key of the closure in the saved points (= theory_2FKR.CLOSURE)
 VERSION = "2026-12-01c"                                         # = theory_2FKR.VERSION (checked in run())
-SETTINGS = ["closure", "maxM", "patience", "nSamples", "nJoint", "nParents", "nRandom", "nDirect", "nHop", "thr", "rkRefine", "seed"]   # saved with a point
+SETTINGS = ["maxM", "patience", "nSamples", "nJoint", "nParents", "nRandom", "nDirect", "nHop", "thr", "seed"]   # saved with a point
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -117,7 +115,6 @@ def build_parser():
     g.add_argument("--l1", type=float, default=1.0, help="lambda_1, prior precision of the readouts")
     g.add_argument("--T", type=float, default=0.05, help="temperature (likelihood variance)")
     g.add_argument("--act", type=str, default="erf", choices=["erf", "relu"])
-    g.add_argument("--s", type=float, default=None, help="scan toward mean field: sets l1 = s and T = T / s")
     g = p.add_argument_group("data")
     g.add_argument("--task", type=str, default="mnist", choices=["mnist", "fashion", "cifar", "single_index", "linear", "synthetic_1hl"],
                    help="fashion = Fashion-MNIST (0 T-shirt/top, 1 Trouser, 2 Pullover, 3 Dress, 4 Coat, 5 Sandal, 6 Shirt, 7 Sneaker, 8 Bag, 9 Ankle boot)")
@@ -128,9 +125,6 @@ def build_parser():
     g.add_argument("--teacherAct", type=str, default=None, help="single_index teacher nonlinearity (default: --act)")
     g.add_argument("--dataDir", type=str, default="../data", help="MNIST / Fashion-MNIST / CIFAR-10 folder (torchvision layout); downloaded there if missing")
     g = p.add_argument_group("theory (2F-KR)")
-    g.add_argument("--closure", type=str, nargs="+", default=["clip"], choices=["clip", "rk"],
-                   help="Gaussian closure of the condensed sector: clip = clipped curvature (no free parameter), "
-                        "rk = (rho, kappa) ansatz; 'clip rk' computes both on the same directions (the first one drives the search)")
     g.add_argument("--maxM", type=int, default=12, help="largest number of condensed units explored")
     g.add_argument("--patience", type=int, default=2, help="stop after this many sectors in a row with F(m) below the best one")
     g.add_argument("--nSamples", type=int, default=96, help="samples of the condensed weights (Monte Carlo average of the reward and of the predictor)")
@@ -144,7 +138,6 @@ def build_parser():
     g.add_argument("--nHop", type=int, default=12, help="restarts around the best start of a new unit")
     g.add_argument("--thr", type=float, default=3.0, help="condensed unit: readout |u_a| > thr prior standard deviations (the definition "
                                                          "of the paper, as in hmc-code); a sector with a unit below it is discarded")
-    g.add_argument("--rkRefine", action="store_true", help="rk closure: continuous refinement of (rho, kappa) after the grid")
     g.add_argument("--seed", type=int, default=0, help="seed of the random starts and of the samples")
     g = p.add_argument_group("run folder")
     g.add_argument("--runsDir", type=str, default="../th-runs")
@@ -198,10 +191,6 @@ def parameters(argv):
     a.L = 1                                               # one hidden layer only
     prm = {k: getattr(a, k) for k in PARAMETER_KEYS}
     prm["labels"] = sorted(int(l) for l in a.labels)
-    prm["closure"] = list(dict.fromkeys(a.closure))
-    if a.s is not None:                                   # lambda_1 = s, T = T / s
-        prm["l1"] = float(a.s)
-        prm["T"] = a.T / a.s
     if a.task == "single_index" and prm["teacherAct"] is None:
         prm["teacherAct"] = a.act
     prm["points"] = [list(c) for c in couples(a.N1, a.P)]
@@ -233,13 +222,7 @@ def run_name(prm):
         name = pre + "_N1_" + "-".join(map(str, N1s)) + post + "_P_" + "-".join(map(str, Ps)) + f"_Pt_{prm['Pt']}_T_{prm['T']}"
     if prm["task"] == "single_index" and prm["teacherAct"] not in (None, prm["act"]):
         name += f"_teacher_{prm['teacherAct']}"
-    if prm["s"] is not None:
-        name += f"_s_{prm['s']:g}"
-    if prm["closure"] != ["clip"]:                        # what changes the result is in the name
-        name += "_closure_" + "-".join(prm["closure"])
-    if prm["rkRefine"] and "rk" in prm["closure"]:
-        name += "_rkRefine"
-    if prm["thr"] != 3.0:
+    if prm["thr"] != 3.0:                                 # what changes the result is in the name
         name += f"_thr_{prm['thr']:g}"
     if prm["dataSeed"] != 1234:
         name += f"_dataSeed_{prm['dataSeed']}"
@@ -388,52 +371,52 @@ def collect(folder, xaxis):
         LOG.say(f" infinite width: missing for the point(s) {noIW} (nan in the iw arrays); run the same command again to add it", "yellow")
     _save_npy(os.path.join(folder, "trainLoss-iw.npy"), table(lambda r: r["iw"]["train"] if "iw" in r else [np.nan] * 3))
     _save_npy(os.path.join(folder, "testLoss-iw.npy"), table(lambda r: r["iw"]["test"] if "iw" in r else [np.nan] * 3))
-    for c, suf in SUFFIX.items():
-        have = [r for r in pts if c in r["closures"]]
-        if not have:
-            continue
-        if len(have) != n:
-            LOG.say(f" closure {c}: only {len(have)} of the {n} points have it; its arrays contain those points only", "yellow")
-        keep = np.array([c in r["closures"] for r in pts])
-        tr = table(lambda r: r["closures"][c]["train"] if c in r["closures"] else [np.nan] * 3)[:, keep]
-        te = table(lambda r: r["closures"][c]["test"] if c in r["closures"] else [np.nan] * 3)[:, keep]
-        _save_npy(os.path.join(folder, f"trainLoss-{suf}.npy"), tr)
-        _save_npy(os.path.join(folder, f"testLoss-{suf}.npy"), te)
-        op = np.array([[r[xaxis], r["kr"]["Q"], r["closures"][c]["Q"], r["closures"][c]["mStar"], r["N1"], r["P"],
-                        r["closures"][c]["F"][r["closures"][c]["mStar"]], len(r["closures"][c]["F"])] for r in have], dtype=float).T
-        _save_npy(os.path.join(folder, f"orderParams-{suf}.npy"), op)
-        nan = float("nan")
+    cl = lambda r: r["closures"][CLOSURE]                 # the 2F-KR part of a saved point
+    have = [r for r in pts if CLOSURE in r.get("closures", {})]
+    if not have:
+        return pts
+    if len(have) != n:
+        LOG.say(f" 2F-KR: only {len(have)} of the {n} points have it; its arrays contain those points only", "yellow")
+    keep = np.array([CLOSURE in r.get("closures", {}) for r in pts])
+    tr = table(lambda r: cl(r)["train"] if CLOSURE in r.get("closures", {}) else [np.nan] * 3)[:, keep]
+    te = table(lambda r: cl(r)["test"] if CLOSURE in r.get("closures", {}) else [np.nan] * 3)[:, keep]
+    _save_npy(os.path.join(folder, f"trainLoss-{SUFFIX}.npy"), tr)
+    _save_npy(os.path.join(folder, f"testLoss-{SUFFIX}.npy"), te)
+    op = np.array([[r[xaxis], r["kr"]["Q"], cl(r)["Q"], cl(r)["mStar"], r["N1"], r["P"],
+                    cl(r)["F"][cl(r)["mStar"]], len(cl(r)["F"])] for r in have], dtype=float).T
+    _save_npy(os.path.join(folder, f"orderParams-{SUFFIX}.npy"), op)
+    nan = float("nan")
 
-        def band(r, which):                             # sectors m* - 1, m*, m* + 1 of a point
-            cl = r["closures"][c]
-            return [cl["sectors"][m][which][0] if 0 <= m < len(cl["sectors"]) else nan for m in (cl["mStar"] - 1, cl["mStar"], cl["mStar"] + 1)]
-        for which in ("train", "test"):
-            _save_npy(os.path.join(folder, f"{which}LossBand-{suf}.npy"),
-                      np.array([[r[xaxis]] + band(r, which) + [r["N1"], r["P"]] for r in have], dtype=float).T)
+    def band(r, which):                                 # sectors m* - 1, m*, m* + 1 of a point
+        c = cl(r)
+        return [c["sectors"][k][which][0] if 0 <= k < len(c["sectors"]) else nan for k in (c["mStar"] - 1, c["mStar"], c["mStar"] + 1)]
+    for which in ("train", "test"):
+        _save_npy(os.path.join(folder, f"{which}LossBand-{SUFFIX}.npy"),
+                  np.array([[r[xaxis]] + band(r, which) + [r["N1"], r["P"]] for r in have], dtype=float).T)
 
-        def readouts(r):
-            cl = r["closures"][c]
-            b0, bm = r["kr"].get("bulk"), cl["sectors"][cl["mStar"]].get("bulk")
-            u = np.abs(cl["sectors"][cl["mStar"]]["readouts"])
-            return [r[xaxis], b0["sigma_v"] if b0 else nan, bm["sigma_v"] if bm else nan, b0["thermal"] if b0 else nan,
-                    bm["thermal"] if bm else nan, r["N1"], r["P"], u.max() if len(u) else nan, u.min() if len(u) else nan]
-        _save_npy(os.path.join(folder, f"readouts-{suf}.npy"), np.array([readouts(r) for r in have], dtype=float).T)
-        _write_json(os.path.join(folder, f"sectors-{suf}.json"),
-                    [dict(N1=r["N1"], P=r["P"], alpha=r["alpha"], Q_KR=r["kr"]["Q"], **r["closures"][c]) for r in have])
+    def readouts(r):
+        c = cl(r)
+        b0, bm = r["kr"].get("bulk"), c["sectors"][c["mStar"]].get("bulk")
+        u = np.abs(c["sectors"][c["mStar"]]["readouts"])
+        return [r[xaxis], b0["sigma_v"] if b0 else nan, bm["sigma_v"] if bm else nan, b0["thermal"] if b0 else nan,
+                bm["thermal"] if bm else nan, r["N1"], r["P"], u.max() if len(u) else nan, u.min() if len(u) else nan]
+    _save_npy(os.path.join(folder, f"readouts-{SUFFIX}.npy"), np.array([readouts(r) for r in have], dtype=float).T)
+    _write_json(os.path.join(folder, f"sectors-{SUFFIX}.json"),
+                [dict(N1=r["N1"], P=r["P"], alpha=r["alpha"], Q_KR=r["kr"]["Q"], **cl(r)) for r in have])
     return pts
 
 
 def table_text(pts):
     """The table of all the points of a run folder (test losses, Q, m*)."""
-    lines = [f" {'N1':>6s} {'P':>6s} {'alpha':>7s} | {'IW test':>9s} | {'KR test':>9s} {'Q_KR':>7s} |" + "".join(
-        f" {SUFFIX[c] + ' test':>12s} {'m*':>3s} {'Q':>7s} |" for c in SUFFIX if any(c in r["closures"] for r in pts))]
+    any2f = any(CLOSURE in r.get("closures", {}) for r in pts)
+    lines = [f" {'N1':>6s} {'P':>6s} {'alpha':>7s} | {'IW test':>9s} | {'KR test':>9s} {'Q_KR':>7s} |"
+             + (f" {SUFFIX + ' test':>12s} {'m*':>3s} {'Q':>7s} |" if any2f else "")]
     for r in pts:
         line = (f" {r['N1']:6d} {r['P']:6d} {r['alpha']:7.3f} | " + (f"{r['iw']['test'][0]:9.5f}" if "iw" in r else f"{'-':>9s}")
                 + f" | {r['kr']['test'][0]:9.5f} {r['kr']['Q']:7.4f} |")
-        for c in SUFFIX:
-            if any(c in q["closures"] for q in pts):
-                cl = r["closures"].get(c)
-                line += f" {cl['test'][0]:12.5f} {cl['mStar']:3d} {cl['Q']:7.4f} |" if cl else " " * 25 + "|"
+        if any2f:
+            cl = r.get("closures", {}).get(CLOSURE)
+            line += f" {cl['test'][0]:12.5f} {cl['mStar']:3d} {cl['Q']:7.4f} |" if cl else " " * 25 + "|"
         lines.append(line)
     return "\n".join(lines)
 
@@ -492,28 +475,26 @@ def compute_point(gp, N1, P, y, yt, x, xt, prm):
     gp.predict(x, sector="kr")
     krTrain = gp.averageLoss(y)
     gp.predict(xt, sector="kr")
-    res["kr"] = dict(Q=gp.optQ_KR, train=list(krTrain), test=list(gp.averageLoss(yt)), bulk=gp.sectors[0][gp.closures[0]]["bulk"])
+    res["kr"] = dict(Q=gp.optQ_KR, train=list(krTrain), test=list(gp.averageLoss(yt)), bulk=gp.sectors[0][CLOSURE]["bulk"])
     res["iw"] = infinite_width(gp, y, yt, x, xt)
-    for c in gp.closures:
-        gp.set_closure(c)
-        gp.predict(x)
-        train = gp.averageLoss(y)
-        gp.predict(xt)
-        test = gp.averageLoss(yt)
-        sectors = []
-        for sec in gp.sectors:
-            m, s = sec["m"], sec[c]
-            gp.predict(x, sector=m)
-            tr = gp.averageLoss(y)
-            gp.predict(xt, sector=m)
-            te = gp.averageLoss(yt)
-            sectors.append(dict(m=m, F=s["F"], Q=s["Q"], Q0=sec["Q0"], L=s["L"], R=s["R"], KL=s["KL"], E=s["E"], pi=float(gp.pi[m]),
-                                train=list(tr), test=list(te), readouts=[float(u) for u in s["u"]], bulk=s["bulk"],
-                                norms=[float(v) for v in sec.get("norms", [])], basins=sec["basins"], logAssign=sec["logAssign"],
-                                J=sec["J"], start=sec.get("start", ""), info=s["info"]))
-        res["closures"][c] = dict(mStar=gp.mStar, Q=gp.optQ, F=[float(f) for f in gp.F], pi=[float(p) for p in gp.pi],
-                                  train=list(train), test=list(test),
-                                  train_mStar=sectors[gp.mStar]["train"], test_mStar=sectors[gp.mStar]["test"], sectors=sectors)
+    gp.predict(x)
+    train = gp.averageLoss(y)
+    gp.predict(xt)
+    test = gp.averageLoss(yt)
+    sectors = []
+    for sec in gp.sectors:
+        m, s = sec["m"], sec[CLOSURE]
+        gp.predict(x, sector=m)
+        tr = gp.averageLoss(y)
+        gp.predict(xt, sector=m)
+        te = gp.averageLoss(yt)
+        sectors.append(dict(m=m, F=s["F"], Q=s["Q"], Q0=sec["Q0"], L=s["L"], R=s["R"], KL=s["KL"], E=s["E"], pi=float(gp.pi[m]),
+                            train=list(tr), test=list(te), readouts=[float(u) for u in s["u"]], bulk=s["bulk"],
+                            norms=[float(v) for v in sec.get("norms", [])], basins=sec["basins"], logAssign=sec["logAssign"],
+                            J=sec["J"], start=sec.get("start", ""), info=s["info"]))
+    res["closures"][CLOSURE] = dict(mStar=gp.mStar, Q=gp.optQ, F=[float(f) for f in gp.F], pi=[float(p) for p in gp.pi],
+                                    train=list(train), test=list(test),
+                                    train_mStar=sectors[gp.mStar]["train"], test_mStar=sectors[gp.mStar]["test"], sectors=sectors)
     res["time"] = time.time() - t0
     W0 = {f"W0_m{sec['m']}": sec["W0"] for sec in gp.sectors}
     return res, W0
@@ -525,17 +506,17 @@ def result_text(res):
     rows.append(("KR", res["kr"]["test"][0], res["kr"]["train"][0], f"{res['kr']['Q']:.4f}", ""))
     for c, cl in res["closures"].items():
         u = np.round(np.sort(np.abs(cl["sectors"][cl["mStar"]]["readouts"]))[::-1], 1)
-        rows.append((f"2F-KR{' (rk)' if c == 'rk' else ''}, m* = {cl['mStar']}", cl["test"][0], cl["train"][0], f"{cl['Q']:.4f}",
+        rows.append((f"2F-KR, m* = {cl['mStar']}", cl["test"][0], cl["train"][0], f"{cl['Q']:.4f}",
                      f"   F = {np.round(cl['F'], 1)}" + (f"   readouts {u}" if len(u) else "")))
     short = "\n".join([f"   {'':18s} {'test':>9s} {'train':>9s} {'Q':>7s}"]
                       + [f"   {n:18s} {te:9.5f} {tr:9.5f} {q:>7s}{extra}" for n, te, tr, q, extra in rows])
     full = []
     for c, cl in res["closures"].items():
         sec = cl["sectors"][cl["mStar"]]
-        full += [f"   [{SUFFIX[c]}] readouts (prior standard deviations) | condensed {np.round(np.sort(np.abs(sec['readouts']))[::-1], 2)}, "
+        full += [f"   [{SUFFIX}] readouts (prior standard deviations) | condensed {np.round(np.sort(np.abs(sec['readouts']))[::-1], 2)}, "
                  f"bulk sigma_v {sec['bulk']['sigma_v']:.4f} (KR {res['kr']['bulk']['sigma_v']:.4f})",
-                 f"   [{SUFFIX[c]}] train | mse {cl['train'][0]:.6f}, bias {cl['train'][1]:.6f}, variance {cl['train'][2]:.6f}   (KR mse {res['kr']['train'][0]:.6f})",
-                 f"   [{SUFFIX[c]}] test  | mse {cl['test'][0]:.6f}, bias {cl['test'][1]:.6f}, variance {cl['test'][2]:.6f}   (KR mse {res['kr']['test'][0]:.6f})"]
+                 f"   [{SUFFIX}] train | mse {cl['train'][0]:.6f}, bias {cl['train'][1]:.6f}, variance {cl['train'][2]:.6f}   (KR mse {res['kr']['train'][0]:.6f})",
+                 f"   [{SUFFIX}] test  | mse {cl['test'][0]:.6f}, bias {cl['test'][1]:.6f}, variance {cl['test'][2]:.6f}   (KR mse {res['kr']['test'][0]:.6f})"]
     return short, "\n".join(full)
 
 
@@ -561,13 +542,13 @@ def run(prm):
 
     todo = prm["points"] if prm["point"] is None else [prm["points"][prm["point"]]]
     done, addIW = [], []
-    for c in todo:                                      # a point is done if it is in the folder with these closures
+    for c in todo:                                      # a point is done if it is in the folder with its 2F-KR part
         if prm["fresh"] or not os.path.exists(point_path(folder, *c)):
             continue
         with open(point_path(folder, *c)) as f:
             old = json.load(f)
-        if not all(k in old["closures"] for k in prm["closure"]):
-            LOG.say(f" point {tuple(c)}: in the folder without the closure(s) {prm['closure']}: recomputed", "yellow")
+        if CLOSURE not in old.get("closures", {}):
+            LOG.say(f" point {tuple(c)}: in the folder without the 2F-KR: recomputed", "yellow")
             continue
         if old.get("settings", {}).get("maxM", prm["maxM"]) == 0 and prm["maxM"] > 0:
             LOG.say(f" point {tuple(c)}: in the folder with --maxM 0 (infinite width and KR only): recomputed", "yellow")
@@ -612,10 +593,10 @@ def run(prm):
                     LOG.progress(f"   data: x {x.shape}, y {y.shape} (mean {y.mean():.3f}), xt {xt.shape}  [{time.time() - t0:.1f}s]")
                     if len(x) != P:
                         LOG.say(f"   WARNING: only {len(x)} training examples available (P = {P} requested)", "yellow")
-                    gp = FC_1HL_2FKR(N1=N1, T=prm["T"], l0=prm["l0"], l1=prm["l1"], act=prm["act"], closure=prm["closure"],
+                    gp = FC_1HL_2FKR(N1=N1, T=prm["T"], l0=prm["l0"], l1=prm["l1"], act=prm["act"],
                                      maxM=prm["maxM"], patience=prm["patience"], nSamples=prm["nSamples"], nJoint=prm["nJoint"],
                                      nParents=prm["nParents"], nRandom=prm["nRandom"], nDirect=prm["nDirect"], nHop=prm["nHop"],
-                                     thr=prm["thr"], rkRefine=prm["rkRefine"], seed=prm["seed"], verbose=False)
+                                     thr=prm["thr"], seed=prm["seed"], verbose=False)
                     gp.report = LOG.theory
                     gp.preprocess(x, y)
                     gp.computeTestsetKernels(xt)
