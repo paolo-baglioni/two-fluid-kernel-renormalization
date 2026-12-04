@@ -19,4 +19,5 @@ output*.txt
 
 # generated SLURM scripts (written by jobSetup.ipynb) and the test suite
 hmc-code/sbatch/
+th-code/sbatch/
 th-code/tests/
