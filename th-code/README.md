@@ -203,6 +203,17 @@ the slow part). The cost of a sector grows as `P² m`.
 5. **Occupation**: `F(m) = log[N1!/((N1−m)! Π_c k_c!)] (+ m log 2 for erf) + E_m − E_0` (S12), `m* = argmax F`. The
    closure is evaluated on every solution found in step 2 and the one with the largest `F` (best variational
    bound) is kept. The loop stops after `--patience` sectors below the best `F`.
+   *Tighter bounds* (options, default off = the paper; with both off the results are bit-identical to
+   version `2026-12-01c`):
+   - `--bound iw`: `L_m` is replaced by the importance-weighted bound on the same samples,
+     `log (1/S) Σ_s w_s`, `w_s = e^{R_m(W_s)} μ0(W_s)/q(W_s)`, which is ≥ `L_m` in expectation and → `log Z_m` as
+     `S → ∞`. It enters `Q_m`, `E_m` and `F(m)` everywhere (selection, parents, backward moves, `m*`); the
+     predictor keeps the unweighted samples of `q`.
+   - `--basinSum`: `F(m) = log Σ_k e^{F_k}` over the distinct condensed solutions `k` of the sector (a mixture of
+     their Gaussians, `π_k ∝ e^{F_k}`; two solutions are one basin if their units match one to one with feature
+     `|cos| > 0.9`), and the predictor of the sector is their mixture.
+   Both add `_bound_iw` / `_basinSum` to the run name. Every sector also records `L_elbo`, `L_iw`, `sd_logw` and
+   the effective sample size `ess` of the importance weights, whatever the options.
 0. **Infinite width**: the GP with the NNGP kernel, `Γ = κ(x0)ᵀ(Tλ1 + K)⁻¹y`, i.e. KR at `Q = 1`
    (`gp.predict(X, sector="iw")`, available after `preprocess`).
 6. **Predictor** (S13): GP with `K_R = Q_m K/λ1 + Σ_c φ_cφ_cᵀ/(λ1 N1)` for every sample, averaged over the samples:
