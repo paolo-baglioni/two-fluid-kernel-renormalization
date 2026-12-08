@@ -13,6 +13,9 @@ and appends the observables to it while it samples.  It prints to stdout only (r
     python main.py --task mnist --labels 4 9 --P 4000 --collapsed             # readouts integrated analytically
     python main.py --task mnist --labels 4 9 --P 4000 --saveCondensate        # also save n. of condensed units
     python main.py --task mnist --labels 4 9 --P 4000 --saveReadouts          # also save the readouts vbar (Fig. 1c)
+    python main.py --task mnist --labels 4 9 --P 11000 --act relu --warmup 2000 \
+        --initFrom ../hmc-runs/hmc-mnist49_relu_N0_784_N1_1000_L_1_l0_1.0_l1_1.0_P_6000_Pt_1000_wp_1000_T_0.05
+                                                                              # start from the last weights of a P=6000 run
 
 Model:  f(x) = N1^-1/2 sum_i v_i act(w_i . x / sqrt(N0)),  w_i ~ N(0, 1/l0), v_i ~ N(0, 1/l1), Gaussian likelihood
 of variance T (deeper networks with --L).  Sampler: NUTS (numpyro) on all the weights, as hmc-nn-debug/main.py,
@@ -30,6 +33,11 @@ Output in ../hmc-runs/<name>/ (NpyAppendArray files, one value per saved sample)
     Q.npy                         bulk renormalization  Q = l1 < vbar_i^2 + Cov_ii >  over the non-condensed units
                                   (readouts given W, observables.py; a unit is condensed if |vbar_i| sqrt(l1) > thr)
     nCondensed.npy                number of condensed units  (only with --saveCondensate)
+    Qgap.npy                      Q_eff of the Letter: the same average over the units that are not GAPPED, i.e. not
+                                  above thr AND separated by a gap from the rest (observables.gap_condensed: sorted
+                                  |vbar_i| sqrt(l1), cut at the largest ratio between consecutive values among the units
+                                  above thr, including the last one above against the first below)
+    nGap.npy                      number of gapped units  (only with --saveCondensate)
     readoutMean.npy               (samples, N1) float32: conditional readout means vbar_i sqrt(l1) of every unit, in prior
                                   standard deviations, unsorted (only with --saveReadouts; 4 N1 bytes per saved sample)
     lastConfig.npz                the last saved configuration of the weights (w1, w_out)
@@ -39,6 +47,12 @@ checkpoint.pkl, the run RESTARTS from the last configuration and sampler state a
 same trajectories an uninterrupted run would produce; a larger --epochs extends a finished run).  Otherwise it
 STARTS FROM SCRATCH.  --fresh forces a start from scratch.  Relaunching the same sbatch file is therefore all
 that is needed after the walltime kills a job.
+Initial configuration of a start from scratch: numpyro's default (every weight uniform in (-2, 2)), or, with
+--initFrom <run folder>, the lastConfig.npz of another run with the same network (N0, N1, L, sampler) -- typically
+the same task at a smaller P, whose weights are already close to the large-P posterior.  The warmup (step size and
+mass matrix) then runs as usual from there, on the data of this run.  The run name gets "_init_P_<P of that run>",
+so the run does not land in (and resume) the folder of a run started from the default.  On a restart --initFrom
+is ignored: the chain continues from its own checkpoint.
 Jobs for the cluster (sbatch files that call this command line) are created by jobSetup.ipynb.
 """
 import argparse
@@ -55,7 +69,8 @@ from data import task_name
 
 PARAMETER_KEYS = ["N0", "N1", "L", "l0", "l1", "P", "Pt", "T", "epochs", "warmup", "savingStep", "bufferSize",
                   "task", "act", "labels", "dataSeed", "teacherAct", "dataDir", "s", "collapsed",
-                  "targetAccept", "seed", "float64", "thr", "saveCondensate", "saveReadouts", "tag", "runsDir"]
+                  "targetAccept", "seed", "initFrom", "float64", "thr", "saveCondensate", "saveReadouts", "tag",
+                  "runsDir"]
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -89,6 +104,9 @@ def build_parser():
     g.add_argument("--savingStep", type=int, default=10, help="one sample saved every savingStep trajectories")
     g.add_argument("--bufferSize", type=int, default=100, help="saved samples per stint (outputs flushed after each)")
     g.add_argument("--seed", type=int, default=0, help="PRNG seed of the chain")
+    g.add_argument("--initFrom", type=str, default=None, help="run folder whose lastConfig.npz is the initial configuration "
+                   "of a start from scratch (same N0, N1, L and sampler; e.g. the same task at a smaller P). "
+                   "Default: numpyro's uniform init in (-2, 2)")
     g.add_argument("--float64", action="store_true", help="double precision (jax_enable_x64); default: single precision")
     g.add_argument("--progress", action="store_true", help="numpyro progress bar")
     g = p.add_argument_group("observables")
@@ -142,7 +160,19 @@ def run_name(prm):
         name += "_float64"
     if prm["seed"] != 0:
         name += f"_seed_{prm['seed']}"
+    if prm.get("initFrom"):
+        name += f"_init_P_{init_source_P(prm['initFrom'])}"
     return name
+
+
+def init_source_P(initFrom):
+    """P of the run --initFrom points to, read from its folder name (no file access: jobSetup.ipynb builds the
+    names on a machine where the cluster folders do not exist)."""
+    import re
+    m = re.search(r"_P_(\d+)_", os.path.basename(os.path.normpath(initFrom)))
+    if m is None:
+        raise ValueError(f"--initFrom {initFrom}: not a run folder of main.py (no _P_<P>_ in its name)")
+    return int(m.group(1))
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -208,39 +238,48 @@ def run(prm):
 
     # OBSERVABLES AND OUTPUT
     readout_fn = jax.jit(obs.make_readout_observables(features, l1, T, prm["thr"], x, y, xt, yt))
-    names = (["trainLoss", "testLoss", "Q"] + (["nCondensed"] if prm["saveCondensate"] else [])
+    names = (["trainLoss", "testLoss", "Q", "Qgap"] + (["nCondensed", "nGap"] if prm["saveCondensate"] else [])
              + (["readoutMean"] if prm["saveReadouts"] else []))
     ckpt_path = os.path.join(folder, "checkpoint.pkl")
     ckpt = None
     if prm["resume"]:
         with open(ckpt_path, "rb") as f:
             ckpt = pickle.load(f)
-        for n in names:                                # drop rows written after the checkpoint (killed mid-stint)
+        rowsCk = ckpt.get("rows")                      # rows of every output at the checkpoint (older checkpoints:
+        for n in names:                                # all the outputs had nSaved rows)
             path = os.path.join(folder, n + ".npy")
             if not os.path.exists(path):
                 continue
             arr = np.load(path)
-            if len(arr) != ckpt["nSaved"]:
-                print(f" {n}.npy: {len(arr)} rows, keeping the {ckpt['nSaved']} of the checkpoint")
-                np.save(path, np.ascontiguousarray(arr[: ckpt["nSaved"]]))
+            keep = rowsCk.get(n, 0) if rowsCk is not None else min(len(arr), ckpt["nSaved"])
+            if len(arr) != keep:                       # drop rows written after the checkpoint (killed mid-stint)
+                print(f" {n}.npy: {len(arr)} rows, keeping the {keep} of the checkpoint")
+                np.save(path, np.ascontiguousarray(arr[:keep]))
         print(f" restarting from the checkpoint: stint {ckpt['stint']}, {ckpt['nSaved']} saved samples, "
               f"last configuration of {ckpt['time']}")
     out = {n: NpyAppendArray(os.path.join(folder, n + ".npy"), delete_if_exists=ckpt is None) for n in names}
     nSaved = ckpt["nSaved"] if ckpt else 0
+    rows = {n: (len(np.load(os.path.join(folder, n + ".npy"), mmap_mode="r"))
+                if ckpt is not None and os.path.exists(os.path.join(folder, n + ".npy")) else 0) for n in names}
+    for n in names:                                    # an output added on a restart (e.g. Qgap, nGap, readoutMean of a
+        if ckpt is not None and rows[n] < nSaved:      # run started with an older version) starts at this point
+            print(f" {n}.npy: {rows[n]} rows against {nSaved} samples of the chain (output added on a restart): "
+                  f"its rows are the LAST samples of the chain")
 
     def checkpoint(stint):
         """Last configuration (weights) and the full sampler state, written atomically after every stint."""
         state = jax.device_get(mcmc.last_state)
         np.savez(os.path.join(folder, "lastConfig.npz"), **{k: np.asarray(v) for k, v in state.z.items()})
         with open(ckpt_path + ".tmp", "wb") as f:
-            pickle.dump(dict(stint=stint, nSaved=nSaved, state=state, time=time.strftime("%Y-%m-%d %H:%M:%S")), f)
+            pickle.dump(dict(stint=stint, nSaved=nSaved, rows=dict(rows), state=state,
+                             time=time.strftime("%Y-%m-%d %H:%M:%S")), f)
         os.replace(ckpt_path + ".tmp", ckpt_path)
 
     def save(samples, stint):
         nonlocal nSaved
         t0 = time.time()
         r = obs.map_over_samples(readout_fn, samples, L, has_readout)
-        res = {"Q": r["Q"], "nCondensed": r["nCondensed"], "readoutMean": r["readoutMean"]}
+        res = {k: r[k] for k in ("Q", "nCondensed", "Qgap", "nGap", "readoutMean")}
         if has_readout:
             res["trainLoss"] = BNNclass.computeMse(bnn, samples, x, y, 1)
             res["testLoss"] = BNNclass.computeMse(bnn, samples, xt, yt, 1)
@@ -248,16 +287,19 @@ def run(prm):
             res["trainLoss"], res["testLoss"] = r["trainLossExact"], r["testLossExact"]
         for n in names:
             out[n].append(np.ascontiguousarray(np.asarray(res[n], dtype=np.float32 if n == "readoutMean" else np.float64)))
+            rows[n] += len(res[n])
         nSaved += len(res["Q"])
         checkpoint(stint)
         msg = (f" stint {stint:5d}: train {float(jnp.mean(res['trainLoss'])):.5f}  test {float(jnp.mean(res['testLoss'])):.5f}"
-               f"  Q {float(jnp.mean(res['Q'])):.4f}  n_cond {float(jnp.mean(res['nCondensed'])):.2f}")
+               f"  Q {float(jnp.mean(res['Q'])):.4f}  n_cond {float(jnp.mean(res['nCondensed'])):.2f}"
+               f"  Qgap {float(jnp.mean(res['Qgap'])):.4f}  n_gap {float(jnp.mean(res['nGap'])):.2f}")
         print(msg + f"  [{time.time() - t0:.1f}s obs, {time.time() - beginTime:.0f}s total]", flush=True)
 
     # SAMPLING
     beforeMcTime = time.time()
     if ckpt is None:
-        mcmc.warmup(random.PRNGKey(prm["seed"]), x, y, collect_warmup=True)
+        init = load_init(prm, jnp) if prm["initFrom"] else None
+        mcmc.warmup(random.PRNGKey(prm["seed"]), x, y, collect_warmup=True, init_params=init)
         save(mcmc.get_samples(), 0)
         first = 1
     else:
@@ -271,6 +313,39 @@ def run(prm):
         f.close()
     endTime = time.time()
     print(f" overhead time : {beforeMcTime - beginTime:.1f}\n mc time : {endTime - beforeMcTime:.1f}")
+
+
+def load_init(prm, jnp):
+    """Initial weights from <initFrom>/lastConfig.npz, checked against this run: same network (N0, N1, L), same
+    sampler (the readouts w_out are sampled only without --collapsed), and, if its parameters.json is there, the
+    same task / labels / activation."""
+    src = prm["initFrom"]
+    path = os.path.join(src, "lastConfig.npz")
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"--initFrom: {path} not found")
+    pjson = os.path.join(src, "parameters.json")
+    if os.path.exists(pjson):
+        with open(pjson) as f:
+            old = json.load(f)
+        for k in ("task", "labels", "act", "N0", "N1", "L", "collapsed"):
+            if k in old and old[k] != prm[k]:
+                raise ValueError(f"--initFrom: {k} = {old[k]!r} in {src}, {prm[k]!r} in this run")
+    N0, N1, L = prm["N0"], prm["N1"], prm["L"]
+    shapes = {"w1": (N0, N1), **{f"w{i+1}": (N1, N1) for i in range(1, L)}}
+    if not prm["collapsed"]:
+        shapes["w_out"] = (N1, 1)
+    cfg = np.load(path)
+    missing = [k for k in shapes if k not in cfg.files]
+    if missing:
+        raise ValueError(f"--initFrom: {path} has no {missing} (keys {cfg.files})")
+    for k, s in shapes.items():
+        if cfg[k].shape != s:
+            raise ValueError(f"--initFrom: {k} has shape {cfg[k].shape} in {path}, {s} in this run")
+    init = {k: jnp.asarray(cfg[k], dtype=float) for k in shapes}   # float32, or float64 with --float64
+    w1 = np.asarray(cfg["w1"], dtype=np.float64)
+    print(f" initial configuration : {path} (P = {init_source_P(src)}; hidden units |w|^2/N0: median "
+          f"{np.median(np.sum(w1 ** 2, 0)) / N0:.3f})\n", flush=True)
+    return init
 
 
 # ------------------------------------------------------------------------------------------------------------

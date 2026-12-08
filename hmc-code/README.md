@@ -31,6 +31,8 @@ python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16        # Fig
 python main.py --task cifar --labels 0 1 --N0 3072 --P 1000 --act relu --s 1000
 python main.py --task mnist --labels 4 9 --P 4000 --collapsed     # readouts integrated analytically (SM)
 python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 1000 --float64   # double precision (slower on GPU)
+python main.py --task mnist --labels 4 9 --P 11000 --act relu --warmup 2000 \
+    --initFrom ../hmc-runs/hmc-mnist49_relu_N0_784_N1_1000_L_1_l0_1.0_l1_1.0_P_6000_Pt_1000_wp_1000_T_0.05   # start from a P=6000 run
 ```
 Chain length: `--epochs` trajectories in total, of which `--warmup` are warmup (defaults 5e7 and 1000:
 sampling then goes on until the walltime stops the job), one sample saved every `--savingStep` trajectories,
@@ -42,6 +44,12 @@ outputs flushed every `--bufferSize` saved samples.
 - `trainLoss.npy`, `testLoss.npy` — MSE of the sampled network (`--collapsed`: of the exact conditional predictor).
 - `Q.npy` — `Q = l1 ⟨v̄_i² + Cov_ii⟩` over the bulk units; a unit is condensed if `|v̄_i| √l1 > --thr` (default 3).
 - `nCondensed.npy` — number of condensed units, only with `--saveCondensate`.
+- `Qgap.npy` — `Q_eff` of the Letter: the same average over the units that are **not gapped**, i.e. not above `--thr`
+  **and** separated by a gap from the rest. Per sample: sort `z_i = |v̄_i| √l1` in decreasing order, keep the units with
+  `z_i > thr`, find the largest ratio `z_(j) / z_(j+1)` among them (including the last unit above `thr` against the first
+  below) and cut there: the `j` units above the cut are gapped (none if no unit is above `thr`).
+  (`observables.gap_condensed`.) On CIFAR, where the readout spectrum is continuous, this differs strongly from `Q.npy`.
+- `nGap.npy` — number of gapped units, only with `--saveCondensate`.
 - `readoutMean.npy` — `(samples, N1)` float32, the conditional readout means `v̄_i √l1` of every unit (prior standard
   deviations, unsorted), only with `--saveReadouts`: the sorted readout spectrum of Fig. 1(c). 4·N1 bytes per sample
   (40 MB for 10 000 samples at N1 = 1000).
@@ -54,6 +62,17 @@ outputs flushed every `--bufferSize` saved samples.
   the sampler state are loaded, the chain continues and appends to the same files (the trajectories are the
   same an uninterrupted run would have produced; rows written after the last checkpoint by a job killed
   mid-stint are dropped first). A larger `--epochs` extends a finished run; `parameters.json` records every restart.
+  An output that did not exist when the run started (e.g. `Qgap.npy`, `nGap.npy` for runs started before they were
+  added, or `readoutMean.npy` when `--saveReadouts` is added on a restart) begins at the restart: its rows are the
+  **last** samples of the chain (align them to the end of `trainLoss.npy`).
 - Otherwise → **start from scratch**. `--fresh` forces this even if a checkpoint exists.
+  The initial weights are numpyro's default (every weight uniform in (−2, 2)), or, with `--initFrom <run folder>`,
+  the `lastConfig.npz` of another run with the same network and sampler (N0, N1, L, `--collapsed`; task, labels and
+  activation are checked against its `parameters.json`), typically the same task at a smaller P. At large P the
+  chains started from the default can stay stuck: the warmup adapts the mass matrix before the chain reaches the
+  posterior (inverse mass ~1e-5, train loss far above the smaller-P runs; seen at P = 11000 MNIST 4 vs 9 relu even
+  with `--warmup 3000`). From the weights of a smaller-P run the warmup starts close to the posterior. The run name
+  gets `_init_P_<P of that run>`, so it never resumes the folder of a default-started run. `--initFrom` is ignored
+  on a restart (the chain continues from its own checkpoint).
 
 So after the walltime kills a job, just submit the same sbatch file again.
