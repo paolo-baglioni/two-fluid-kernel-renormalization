@@ -17,7 +17,7 @@ of N1 or of P is repeated for all the couples).  The name of the run starts with
     PFix-...       P is fixed, N1 changes;                                           x axis: N1
     NPlist-...     nothing is fixed (the two lists are written in the name);         x axis: P
 The rest of the name is the one of the HMC runs (<task><labels>_<act>_N0_.._L_1_l0_.._l1_.._Pt_.._T_..), followed by
-what changes the result when it is not the default: _thr_.., _bound_.., _basinSum, _dataSeed_.., _seed_...  The other options (maxM, patience, nSamples, nJoint, nParents, nRandom, nDirect, nHop) and the version of
+what changes the result when it is not the default: _thr_.., _bound_.., _dataSeed_.., _seed_...  The other options (maxM, patience, nSamples, nJoint, nParents, nRandom, nDirect, nHop) and the version of
 theory_2FKR.py are saved with every point, and a note is printed when a point found in the folder was computed
 with different ones.
 
@@ -96,12 +96,12 @@ from data import task_name
 
 PARAMETER_KEYS = ["N0", "N1", "L", "l0", "l1", "P", "Pt", "T", "task", "act", "labels", "dataSeed", "teacherAct", "dataDir",
                   "maxM", "patience", "nSamples", "nJoint", "nParents", "nRandom", "nDirect", "nHop", "thr", "seed",
-                  "bound", "basinSum", "tag", "runsDir"]
+                  "bound", "tag", "runsDir"]
 SUFFIX = "2fkr"                                                 # file names of the 2F-KR arrays
 CLOSURE = "clip"                                                # key of the closure in the saved points (= theory_2FKR.CLOSURE)
 VERSION = "2026-12-01c"                                         # = theory_2FKR.VERSION (checked in run())
 SETTINGS = ["maxM", "patience", "nSamples", "nJoint", "nParents", "nRandom", "nDirect", "nHop", "thr", "seed",
-            "bound", "basinSum"]   # saved with a point
+            "bound"]   # saved with a point
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -142,8 +142,6 @@ def build_parser():
     g.add_argument("--seed", type=int, default=0, help="seed of the random starts and of the samples")
     g.add_argument("--bound", choices=["elbo", "iw"], default="elbo", help="lower bound on log Z_m in F(m): elbo = L_m of (S17) "
                                                                         "(the paper), iw = importance-weighted bound on the same samples")
-    g.add_argument("--basinSum", action="store_true", help="F of a sector = log sum_k e^F_k over its distinct condensed solutions "
-                                                          "(mixture of their Gaussians), predictor = their mixture")
     g = p.add_argument_group("run folder")
     g.add_argument("--runsDir", type=str, default="../th-runs")
     g.add_argument("--tag", type=str, default="2fkr", help="second part of the run name (after alphaFix / NFix / PFix)")
@@ -231,8 +229,6 @@ def run_name(prm):
         name += f"_thr_{prm['thr']:g}"
     if prm["bound"] != "elbo":
         name += f"_bound_{prm['bound']}"
-    if prm["basinSum"]:
-        name += "_basinSum"
     if prm["dataSeed"] != 1234:
         name += f"_dataSeed_{prm['dataSeed']}"
     if prm["seed"] != 0:
@@ -605,8 +601,7 @@ def run(prm):
                     gp = FC_1HL_2FKR(N1=N1, T=prm["T"], l0=prm["l0"], l1=prm["l1"], act=prm["act"],
                                      maxM=prm["maxM"], patience=prm["patience"], nSamples=prm["nSamples"], nJoint=prm["nJoint"],
                                      nParents=prm["nParents"], nRandom=prm["nRandom"], nDirect=prm["nDirect"], nHop=prm["nHop"],
-                                     thr=prm["thr"], seed=prm["seed"], bound=prm["bound"], basinSum=prm["basinSum"],
-                                     verbose=False)
+                                     thr=prm["thr"], seed=prm["seed"], bound=prm["bound"], verbose=False)
                     gp.report = LOG.theory
                     gp.preprocess(x, y)
                     gp.computeTestsetKernels(xt)

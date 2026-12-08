@@ -79,20 +79,13 @@ Algorithm ("The closure and its algorithm" of the Supplemental Material)
   samples of q:  <eps> = (y0 - <Gamma>)^2 + <sigma^2> + Var(Gamma)   (bias + variance); losses of the theory =
   average over the sectors with weights e^F(m); the sectors m* +- 1 give the band of Fig. 2.
 
-Tighter bounds (options, default off = the paper)
+Tighter bound (option, default off = the paper)
   bound="iw": with w_s = e^{R_m(W_s; Q)} mu0(W_s) / q(W_s) on the S samples of q (antithetic, each marginally ~ q),
       log Z_m(Q) >= E[ log (1/S) sum_s w_s ] >= L_m(Q) = <log w>_q,
       log mu0(W) - log q(W) = sum_a [N0/2 log l0 - l0 |w_a|^2 / 2 - 1/2 log det Sigma_a^-1 + 1/2 |xi_a|^2]   (w_a = wbar_a + xi_a L_a^-T).
       The importance-weighted bound replaces L_m in step 4 (Q_m and E_m) and therefore in F(m) everywhere; the predictor
       keeps the unweighted samples of q.  The sector dicts also carry L_elbo, L_iw, sd_logw and the effective sample
       size ess of the weights at Q_m, whatever the option.
-  basinSum=True: a mixture of Gaussians q = sum_k pi_k q_k on distinct basins (disjoint supports) gives
-      log Z_m >= max_pi [sum_k pi_k L_k + H(pi)] = log sum_k e^{L_k},  pi_k ~ e^{L_k}:
-      F(m) = log sum_k e^{F_k} over the distinct condensed solutions k of the sector (F_k includes its own counting),
-      and the predictor of the sector is their mixture with weights pi_k.  Two solutions are one basin when their units
-      can be matched one to one with feature |cos| > cosCopy (relabelings and sign flips are already in the counting).
-      The solution with the largest F_k represents the sector (directions, parents, readouts); backward moves compare
-      the F of a solution with fewer units with the summed F of its sector.
 
 Everything is computed on the given dataset in the eigenbasis of K.  Cost: one P x P eigendecomposition, then
 O(P^2 m) per evaluation of R_m.  Double precision throughout.
@@ -103,8 +96,8 @@ import time
 import numpy as np
 import scipy.linalg as sla
 import torch
-from scipy.optimize import brentq, linear_sum_assignment, minimize, minimize_scalar
-from scipy.special import gammaln, logsumexp
+from scipy.optimize import brentq, minimize, minimize_scalar
+from scipy.special import gammaln
 
 import kernels
 
@@ -161,15 +154,12 @@ class FC_1HL_2FKR():
                  stallWindow: int = 30, stallTol: float = 1e-3,   # relu: a relaxation stops when it gains less than
                                                                   # stallTol nats in stallWindow iterations (kinks)
                  seed: int = 0,
-                 bound: str = "elbo",       # lower bound on log Z_m used for F(m) (see "Tighter bounds" in the docstring):
+                 bound: str = "elbo",       # lower bound on log Z_m used for F(m) (see "Tighter bound" in the docstring):
                                             # "elbo" = L_m of (S17) (the paper), "iw" = importance-weighted bound on the
                                             # same samples, log (1/S) sum_s w_s, w_s = e^{R_m(W_s)} mu0(W_s) / q(W_s)
-                 basinSum: bool = False,    # F of a sector = log sum_k e^{F_k} over its distinct condensed solutions
-                                            # (mixture of their Gaussians) instead of the largest F_k; predictor of the
-                                            # sector = their mixture with weights e^{F_k}
                  verbose: bool = True):
         assert bound in ("elbo", "iw"), "bound must be 'elbo' or 'iw'"
-        self.bound, self.basinSum = str(bound), bool(basinSum)
+        self.bound = str(bound)
         self.N1, self.l0, self.l1, self.T = int(N1), float(l0), float(l1), float(T)
         self.act = act
         self.kernel = kernels.get_kernel(act)
@@ -729,7 +719,7 @@ class FC_1HL_2FKR():
                 k = r["m"]
                 if not (1 <= k < len(self.sectors)):
                     continue
-                known = [self.sectors[k]] + self.sectors[k]["alts"] + self.sectors[k].get("basinCands", []) + better.get(k, [])
+                known = [self.sectors[k]] + self.sectors[k]["alts"] + better.get(k, [])
                 if any(same(r, o) for o in known):
                     continue
                 st = self._zero_fluct_state(r["W0"], r["Q0"])
@@ -746,9 +736,7 @@ class FC_1HL_2FKR():
                 return None
             k = min(better)
             old = self.sectors[k]
-            olds = [old] + old["alts"]
-            olds += [c for c in old.get("basinCands", []) if not any(same(c, o) for o in olds)]   # basinSum: keep its basins
-            forced[k] = better[k] + [dict(W0=o["W0"], Q0=o["Q0"], J=o["J"], start=o["start"], line=o["line"]) for o in olds]
+            forced[k] = better[k] + [dict(W0=o["W0"], Q0=o["Q0"], J=o["J"], start=o["start"], line=o["line"]) for o in [old] + old["alts"]]
             for j in better:                             # better solutions of higher sectors: added when they are reached
                 if j > k:
                     extra.setdefault(j, []).extend(better[j])
@@ -796,7 +784,7 @@ class FC_1HL_2FKR():
             if not cands:
                 self._info(f" sector m = {m}: no condensed solution (a unit returns to the prior / |u| < {self.thr:g}) -> stop")
                 break
-            sec, passed, pool = None, [], []
+            sec, passed = None, []
             for cand in cands:                           # closure on every solution found: the largest F is kept
                 st = self._zero_fluct_state(cand["W0"], cand["Q0"])
                 logA, basins = self._log_assignments(st["C0"])
@@ -808,22 +796,16 @@ class FC_1HL_2FKR():
                     s.pop("_CS")
                     continue
                 passed.append(dict(W0=cand["W0"], Q0=cand["Q0"], J=cand["J"], start=cand["start"], F=s["F"], line=cand["line"], ext=True))
-                if self.basinSum:                        # every condensed solution is a basin of the mixture
-                    self._add_predictions(s)
-                    pool.append(dict(F=s["F"], s=s, C=(st["C0"] / st["C0"].norm(dim=0, keepdim=True)).numpy(),
-                                     cand=dict(W0=cand["W0"], Q0=cand["Q0"], J=cand["J"], start=cand["start"], line=cand["line"])))
                 if sec is None or s["F"] > sec[main]["F"]:
                     sec = dict(m=m, W0=cand["W0"], Q0=cand["Q0"], J=cand["J"], start=cand["start"], line=cand["line"], basins=basins,
                                logAssign=logA, u0=st["u"].numpy().copy(), R0=st["R"],
                                norms=self.l0 * (cand["W0"] ** 2).sum(1) / self.N0, _st=st)
                     sec[main] = s
                 else:
-                    s.pop("_CS", None)
+                    s.pop("_CS")
             if sec is None:
                 self._info(f" sector m = {m}: no condensed solution (|u| < {self.thr:g}) -> stop")
                 break
-            if self.basinSum:
-                self._sum_basins(sec, pool)
             st = sec.pop("_st")
             W, Q = sec["W0"], sec["Q0"]
             passed.sort(key=lambda c: -c["F"])               # parents of the next sector (the first is this sector):
@@ -833,8 +815,7 @@ class FC_1HL_2FKR():
                 line[0]["ext"] = False                       # among them (continued with the starts of the paper)
                 parents.append(line[0])
             sec["alts"] = parents[1:]
-            if "_CS" in sec[main]:
-                self._add_predictions(sec[main])
+            self._add_predictions(sec[main])
             del st
             self.sectors.append(sec)
             Fs = [s[main]["F"] for s in self.sectors]
@@ -858,51 +839,6 @@ class FC_1HL_2FKR():
         self.converged = True
         self._print(f" [2FKR] occupation m* = {self.mStar}, Q = {self.optQ:.5f} (KR {self.optQ_KR:.5f}), "
                     f"F = {np.round(self.F, 2)}  ({time.time() - t0:.0f}s)")
-
-    # --------------------------------------------------------------------------------------------------------
-    # basinSum: the sector as a mixture of its distinct condensed solutions
-    # --------------------------------------------------------------------------------------------------------
-    def _same_basin(self, Ca, Cb):
-        """Two solutions (normalized feature columns (P, m)) are one basin if their units can be matched one to one
-        with feature |cos| > cosCopy: the same solution, or one of its relabelings / sign flips (already counted by
-        the assignments)."""
-        cos = np.abs(Ca.T @ Cb)
-        r, c = linear_sum_assignment(-cos)
-        return bool(cos[r, c].min() > self.cosCopy)
-
-    @staticmethod
-    def _mix(parts):
-        """Mixture of predictors [(weight, (mean, var)), ...] -> (mean, var)."""
-        G = sum(w * p[0] for w, p in parts)
-        V = sum(w * (p[1] + p[0] ** 2) for w, p in parts) - G ** 2
-        return G, V
-
-    def _sum_basins(self, sec, pool):
-        """log Z_m >= log sum_k e^{L_k} for a mixture of Gaussians with disjoint supports (weights pi_k ~ e^{L_k}):
-        F of the sector = log sum_k e^{F_k} over its distinct basins, predictor = their mixture."""
-        s = sec[CLOSURE]
-        bset = []
-        for b in sorted(pool, key=lambda b: -b["F"]):
-            if not any(self._same_basin(b["C"], o["C"]) for o in bset):
-                bset.append(b)
-        Fk = np.array([b["F"] for b in bset])
-        w = np.exp(Fk - Fk.max())
-        w /= w.sum()
-        for key in ("pred_train", "pred_test"):
-            if key in s:
-                parts = [(wk, b["s"][key]) for wk, b in zip(w, bset)]
-                s[key + "_best"] = s[key]
-                s[key] = self._mix(parts)
-        s["F_best"] = s["F"]
-        s["F"] = float(logsumexp(Fk))
-        s["lse_gain"] = s["F"] - s["F_best"]
-        s["n_basins"] = len(bset)
-        s["basinF"] = Fk.tolist()
-        s["basinStarts"] = [b["cand"]["start"] for b in bset]
-        s["basinMix"] = [dict(w=float(wk), Q=b["s"]["Q"], Ws=b["s"]["Ws"]) for wk, b in zip(w, bset)]
-        sec["basinCands"] = [b["cand"] for b in bset if b["s"] is not s]
-        self._print(f"      [basins] {len(bset)} distinct of {len(pool)}: F = log sum e^F_k = {s['F']:.3f} "
-                    f"(best {s['F_best']:.3f}, +{s['lse_gain']:.3f}); F_k = {np.round(Fk, 2)}")
 
     def _log_sector(self, m, s, st, cand, basins):
         self._print(f"      [clip] from {cand['start']:12s}: F = {s['F']:9.3f}  (L_m = {s['L']:.3f} = <R> {s['R']:.3f} "
@@ -957,10 +893,6 @@ class FC_1HL_2FKR():
             self.computeTestsetKernels(Xt)                                      # new inputs: recompute every sector
             for sec in (self.sectors or []):
                 s = sec[CLOSURE]
-                if "basinMix" in s:                                             # basinSum: mixture of the basins
-                    s["pred_test"] = self._mix([(b["w"], self._predict(b["Q"], self._features_samples(b["Ws"]), b["Ws"], "test"))
-                                                for b in s["basinMix"]])
-                    continue
                 CS = None if s["Ws"] is None else self._features_samples(s["Ws"])
                 s["pred_test"] = self._predict(s["Q"], CS, s["Ws"], "test")
         return "test"
