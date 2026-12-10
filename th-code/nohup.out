@@ -1,0 +1,62 @@
+
+[1000, 6000] == N1 = 1000, P = 6000  (alpha = 6) ==
+[1000, 6000]    data: x (6000, 784), y (6000,) (mean -0.009), xt (1000, 784)  [0.6s]
+[1000, 6000]    kernel + eigendecomposition (6000 x 6000) in 7.1s
+[1000, 6000]    KR saddle: Q = 1.87211
+[1000, 6000]    sector m = 1: F = 118.33, Q = 1.6157, readouts [13.7]  (84s)
+[1000, 6000]    sector m = 2: F = 241.30, Q = 1.3129, readouts [14.2 15.1]  (334s)
+[1000, 6000]    sector m = 3: F = 338.29, Q = 1.0585, readouts [14.6 15.4 13.5]  (604s)
+[1000, 6000]    sector m = 4: F = 360.80, Q = 0.9485, readouts [14.4 15.2 13.2 11.1]  (929s)
+[1000, 6000]    sector m = 5: F = 314.86, Q = 0.8989, readouts [14.5 14.9 13.1 11.4  7.6]  (1339s)
+[1000, 6000]    sector m = 6: F = 282.92, Q = 0.8507, readouts [14.  13.9 12.7 12.6  7.3  9.4]  (1860s)
+[1000, 6000]    sector m = 6: a solution with 5 unit(s) found here has F = 321.80, above F(5) = 314.86 -> back to the sector m = 5
+[1000, 6000]    sector m = 5: F = 321.80, Q = 0.8939, readouts [13.9 14.1 12.9 12.4  9.9]  (1942s)
+[1000, 6000]    sector m = 6: F = 282.92, Q = 0.8507, readouts [14.  13.9 12.7 12.6  7.3  9.4]  (2416s)
+[1000, 6000]                            test     train       Q
+[1000, 6000]    infinite width       0.09999   0.05368       1
+[1000, 6000]    KR                   0.10679   0.04537  1.8721
+[1000, 6000]    2F-KR, m* = 4        0.09115   0.03961  0.9485   F = [  0.  118.3 241.3 338.3 360.8 321.8 282.9]   readouts [15.2 14.4 13.2 11.1]
+[1000, 6000] == N1 = 1000, P = 6000  finished in 41 min 42 s  (total 41 min 42 s) ==
+
+[1000, 11000] == N1 = 1000, P = 11000  (alpha = 11) ==
+[1000, 11000]    data: x (11000, 784), y (11000,) (mean 0.013), xt (1000, 784)  [0.5s]
+[1000, 11000]    kernel + eigendecomposition (11000 x 11000) in 34.8s
+[1000, 11000]    KR saddle: Q = 2.01042
+[1000, 11000]    sector m = 1: F = 230.26, Q = 1.7101, readouts [14.8]  (185s)
+[1000, 11000]    sector m = 2: F = 454.63, Q = 1.3369, readouts [19.4 17.6]  (908s)
+[1000, 11000]    sector m = 3: F = 566.29, Q = 1.1318, readouts [19.7 17.8 13.3]  (1630s)
+[1000, 6000]  to do      : 0 to compute, 1 point(s) already in the folder [(1000, 6000)]
+[1000, 11000]    sector m = 4: F = 719.61, Q = 0.8736, readouts [19.5 18.4 14.4 14.6]  (2702s)
+[1000, 11000]    sector m = 5: F = 739.82, Q = 0.8422, readouts [18.5 15.5 13.5 13.6 14.9]  (3862s)
+[1000, 11000]    sector m = 6: F = 702.97, Q = 0.7780, readouts [17.8 15.4 13.6 13.8 14.6  9.4]  (4877s)
+[1000, 11000]    sector m = 6: a solution with 5 unit(s) found here has F = 746.56, above F(5) = 739.82 -> back to the sector m = 5
+[1000, 11000]    sector m = 5: F = 746.56, Q = 0.8341, readouts [18.4 15.6 13.7 13.6 15.1]  (5107s)
+[1000, 11000]    sector m = 6: F = 705.04, Q = 0.7781, readouts [17.8 15.4 13.7 13.8 14.7  9.2]  (5966s)
+[1000, 11000]    sector m = 7: F = 659.51, Q = 0.7192, readouts [17.4 15.7 13.8 14.1 14.1  9.7  8.6]  (7273s)
+[1000, 11000]                            test     train       Q
+[1000, 11000]    infinite width       0.08316   0.04875       1
+[1000, 11000]    KR                   0.08991   0.04137  2.0104
+[1000, 11000]    2F-KR, m* = 5        0.06958   0.03397  0.8341   F = [  0.  230.3 454.6 566.3 719.6 746.6 705.  659.5]   readouts [18.4 15.6 15.1 13.7 13.6]
+[1000, 11000] == N1 = 1000, P = 11000  finished in 2 h 06 min  (total 2 h 06 min) ==
+ run folder : ../th-runs-local/NFix-2fkr-cifar01_relu_N0_3072_N1_1000_L_1_l0_1.0_l1_1.0_Pt_1000_T_0.05
+ log        : output.txt in the run folder (every step of the search is written there)
+ points     : (1000, 250) (1000, 500) (1000, 1000) (1000, 1500) (1000, 2000) (1000, 3000) (1000, 4000) (1000, 6000) (1000, 10000)
+ to do      : 9 to compute, 0 point(s) already in the folder
+
+== N1 = 1000, P = 250  (alpha = 0.25)  point 1 of 9 ==
+   data: x (250, 3072), y (250,) (mean 0.096), xt (1000, 3072)  [1.3s]
+   kernel + eigendecomposition (250 x 250) in 0.0s
+   KR saddle: Q = 1.40118
+   sector m = 1: no condensed solution (a unit returns to the prior / |u| < 3) -> stop
+                           test     train       Q
+   infinite width       0.69142   0.11653       1
+   KR                   0.73776   0.09271  1.4012
+   2F-KR, m* = 0        0.73776   0.09271  1.4012   F = [0.]
+== N1 = 1000, P = 250  finished in 5 s  (total 5 s) ==
+
+== N1 = 1000, P = 500  (alpha = 0.5)  point 2 of 9 ==
+   data: x (500, 3072), y (500,) (mean 0.052), xt (1000, 3072)  [1.1s]
+   kernel + eigendecomposition (500 x 500) in 0.0s
+   KR saddle: Q = 1.69409
+   sector m = 1: F = -6.45, Q = 1.6766, readouts [3.5]  (11s)
+== run interrupted: the points already saved are kept, the same command continues from the last sector found ==
