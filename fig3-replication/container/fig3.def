@@ -1,0 +1,17 @@
+Bootstrap: docker
+# python:3.14.0-slim-bookworm (the Python of the sampler's environment.yml) for linux/amd64, pinned by digest
+From: python@sha256:9bbb8720ae0a24a6ca8dd678bfdf57818fe70caf54c52a53ec01d8db43405056
+
+# HMC environment of Figure 3 as a single image.  Build from fig3-replication/:
+#     apptainer build container/fig3.sif container/fig3.def        (on Parma: sbatch container/build_parma.slurm)
+# Run with the host's NVIDIA driver:  apptainer exec --nv --bind "$(dirname "$PWD")" container/fig3.sif python3 ../hmc-code/run.py ...
+
+%files
+    requirements/hmc-cuda12.lock /opt/hmc-cuda12.lock
+
+%post
+    pip install --no-cache-dir --require-hashes -r /opt/hmc-cuda12.lock
+
+%environment
+    export PYTHONNOUSERSITE=1
+    export PYTHONDONTWRITEBYTECODE=1
