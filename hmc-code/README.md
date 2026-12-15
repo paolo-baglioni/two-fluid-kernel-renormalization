@@ -5,7 +5,7 @@ adapted in the warmup; single precision by default, `--float64` for double). All
 the command line; `main.py` creates the run folder `../hmc-runs/<name>/` with `parameters.json` and appends
 the observables to it while sampling. It only prints to stdout: the sbatch scripts redirect it to
 `<folder>/output.txt`. Every saved sample gives the train loss, the test loss and
-the bulk renormalization `Q` (and, with `--saveCondensate`, the number of condensed units). Analysis elsewhere.
+the bulk renormalization `Q` and the number of condensed units (gap criterion, SM Sec. S1). Analysis elsewhere.
 
 ## Files
 - `main.py` — the run (`python main.py -h` lists the options).
@@ -23,8 +23,8 @@ the bulk renormalization `Q` (and, with `--saveCondensate`, the number of conden
 ```
 conda activate for-numpyro
 python main.py --task mnist --labels 4 9 --P 1000                 # erf, N1 = 1000, T = 0.05, l0 = l1 = 1
-python main.py --task mnist --labels 0 1 --P 4000 --act relu --saveCondensate
-python main.py --task mnist --labels 4 9 --P 4000 --saveCondensate --saveReadouts   # readout spectrum (Fig. 1c)
+python main.py --task mnist --labels 0 1 --P 4000 --act relu
+python main.py --task mnist --labels 4 9 --P 4000 --saveReadouts   # readout spectrum (Fig. 1c)
 python main.py --task fashion --labels 0 6 --P 1000                # Fashion-MNIST T-shirt/top vs Shirt
 python main.py --task single_index --N0 40 --N1 500 --P 2000      # Fig. 2(e): erf teacher, Gaussian inputs
 python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16        # Fig. 3: l1 = s, T = 0.05/s
@@ -42,14 +42,14 @@ outputs flushed every `--bufferSize` saved samples.
 - `parameters.json` — the parameters (including the command line); `output.txt` — the log, written by the
   `>` redirection of the sbatch script (locally: `python main.py ... > ../hmc-runs/<name>/output.txt`).
 - `trainLoss.npy`, `testLoss.npy` — MSE of the sampled network (`--collapsed`: of the exact conditional predictor).
-- `Q.npy` — `Q = l1 ⟨v̄_i² + Cov_ii⟩` over the bulk units; a unit is condensed if `|v̄_i| √l1 > --thr` (default 3).
-- `nCondensed.npy` — number of condensed units, only with `--saveCondensate`.
-- `Qgap.npy` — `Q_eff` of the Letter: the same average over the units that are **not gapped**, i.e. not above `--thr`
-  **and** separated by a gap from the rest. Per sample: sort `z_i = |v̄_i| √l1` in decreasing order, keep the units with
-  `z_i > thr`, find the largest ratio `z_(j) / z_(j+1)` among them (including the last unit above `thr` against the first
-  below) and cut there: the `j` units above the cut are gapped (none if no unit is above `thr`).
-  (`observables.gap_condensed`.) On CIFAR, where the readout spectrum is continuous, this differs strongly from `Q.npy`.
-- `nGap.npy` — number of gapped units, only with `--saveCondensate`.
+- `Qbulk.npy` — `Q = l1 ⟨v̄_i² + Cov_ii⟩` over the bulk (non-condensed) units. Condensed units, per sample (SM Sec. S1,
+  `observables.gap_condensed`): sort `z_i = |v̄_i| √l1` in decreasing order and compute the ratios `z_(j) / z_(j+1)` for
+  `j = 1 … --kmax` (default 20). If the largest is `≥ --rstar` (default 1.55) the `j` units above it are condensed,
+  otherwise none. 1.55 is about the 99.9% quantile of the largest ratio for a purely Gaussian bulk of 1000 units,
+  independent of its scale: a Gaussian bulk is flagged in ~0.15% of the samples.
+- `nCond.npy` — number of condensed units.
+- Older runs also hold `Q.npy`, `nCondensed.npy` (3σ cut), `Qgap.npy`, `nGap.npy` (3σ + gap) and `QgapMin.npy`,
+  `nGapMin.npy` (3σ + gap ≥ 1.55), written by earlier versions; they are no longer updated.
 - `readoutMean.npy` — `(samples, N1)` float32, the conditional readout means `v̄_i √l1` of every unit (prior standard
   deviations, unsorted), only with `--saveReadouts`: the sorted readout spectrum of Fig. 1(c). 4·N1 bytes per sample
   (40 MB for 10 000 samples at N1 = 1000).
@@ -62,7 +62,7 @@ outputs flushed every `--bufferSize` saved samples.
   the sampler state are loaded, the chain continues and appends to the same files (the trajectories are the
   same an uninterrupted run would have produced; rows written after the last checkpoint by a job killed
   mid-stint are dropped first). A larger `--epochs` extends a finished run; `parameters.json` records every restart.
-  An output that did not exist when the run started (e.g. `Qgap.npy`, `nGap.npy` for runs started before they were
+  An output that did not exist when the run started (e.g. `Qbulk.npy`, `nCond.npy` for runs started before they were
   added, or `readoutMean.npy` when `--saveReadouts` is added on a restart) begins at the restart: its rows are the
   **last** samples of the chain (align them to the end of `trainLoss.npy`).
 - Otherwise → **start from scratch**. `--fresh` forces this even if a checkpoint exists.
