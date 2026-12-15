@@ -9,11 +9,29 @@ share `data.py`, so the theory and the sampler see exactly the same subsets, nor
 
 ```
 2fkr-debug/
-├── hmc-code/   HMC (NUTS) sampling of the Bayesian one-hidden-layer network   → ../hmc-runs/<name>/
-└── th-code/    theory predictions: infinite width, KR and 2F-KR on the same data → ../th-runs/<name>/
+├── hmc-code/            HMC (NUTS) sampling of the Bayesian one-hidden-layer network   → ../hmc-runs/<name>/
+├── th-code/             theory predictions: infinite width, KR and 2F-KR on the same data → ../th-runs/<name>/
+├── deepbays/            the version of the deepbays package used by the code (installed from here)
+├── condensate-env.yml   the conda environment
+└── REPRODUCE.md         the commands that reproduce Fig. 1, Fig. 2 and Fig. S1
 ```
 
 Each subdirectory has its own `README.md` with the options, the output files and the run procedure.
+
+## Installation (before running anything)
+
+Create the conda environment and install the `deepbays` package of this repository into it:
+```
+conda env create -f condensate-env.yml       # Python 3.13, numpy, scipy, jax, numpyro, torch, torchvision, jupyter
+conda activate condensate-env
+pip install -e ./deepbays                    # the deepbays version shipped here, not the one on PyPI
+```
+This is enough on a laptop (CPU). For HMC on a GPU (the cluster), add the CUDA build of jax in the same
+environment:
+```
+pip install "jax[cuda12]==0.10.1"
+```
+Every command below, in the subdirectories and in `REPRODUCE.md`, assumes `conda activate condensate-env`.
 
 ## `hmc-code/` — the simulations
 
@@ -26,7 +44,7 @@ train loss, the test loss, the bulk renormalization `Qbulk` and the number of co
 - `data.py` — MNIST / Fashion-MNIST / CIFAR two-class tasks and the single-index teacher task.
 - `observables.py` — readout posterior given the hidden weights (`v̄`, `Cov`): condensed units, `Qbulk`, exact
   conditional losses, collapsed likelihood.
-- `BNNclass.py`, `functions.py` — network definition and helpers; `environment.yml` — the conda env (`for-numpyro`).
+- `BNNclass.py`, `functions.py` — network definition and helpers; the environment is `condensate-env.yml` at the top of the repository.
 - `jobSetup.ipynb` — writes the SLURM scripts of `sbatch/` (GPU partition), one per run, plus `submit_all.bash`.
 - `sbatch/` — the generated scripts, one per run (name = run name); `report/` — where SLURM writes the job reports.
 
@@ -79,7 +97,7 @@ Output: `../th-runs/<name>/` with `trainLoss-{iw,kr,2fkr}.npy`, `testLoss-{iw,kr
 ## Typical workflow
 
 ```
-conda activate for-numpyro
+conda activate condensate-env
 cd hmc-code && python main.py --task mnist --labels 4 9 --P 1000            # sample one network
 cd ../th-code && python main.py --task mnist --labels 4 9 --N1 1000 --P 1000  # predict the same point
 ```

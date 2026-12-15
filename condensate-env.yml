@@ -1,0 +1,23 @@
+# Environment for hmc-code and th-code: only the packages the code needs, at the versions of the environment
+# in which the runs of the paper were checked (Python 3.13).
+#   conda env create -f condensate-env.yml
+#   conda activate condensate-env
+#   pip install -e ./deepbays            # the deepbays version shipped with this repository
+# GPU (HMC on the cluster): after the steps above, pip install "jax[cuda12]==0.10.1"
+name: condensate-env
+channels:
+  - conda-forge
+dependencies:
+  - python=3.13
+  - jupyter=1.1.1          # only to run the jobSetup.ipynb notebooks
+  - pip
+  - pip:                   # numpy / scipy from pip too: the conda-forge builds load a second OpenMP runtime next to torch's
+      - numpy==2.3.5
+      - scipy==1.16.3
+      - tqdm==4.67.1
+      - jax==0.10.1
+      - jaxlib==0.10.1
+      - numpyro==0.21.0
+      - npy-append-array==0.9.19
+      - torch==2.10.0
+      - torchvision==0.25.0

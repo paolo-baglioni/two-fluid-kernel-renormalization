@@ -17,11 +17,12 @@ the bulk renormalization `Q` and the number of condensed units (gap criterion, S
   The data live in `../data` (default `--dataDir`, torchvision layout: `MNIST/`, `FashionMNIST/`,
   `cifar-10-batches-py/`); torchvision downloads a missing dataset there on first use.
 - `observables.py` — readout posterior given `W` (`v̄`, `Cov`) → `Q`, condensed units; collapsed likelihood.
-- `BNNclass.py`, `functions.py`, `environment.yml` — unchanged from `hmc-nn-debug`.
+- `BNNclass.py`, `functions.py` — unchanged from `hmc-nn-debug`. The environment is `../condensate-env.yml`
+  (installation: `../README.md`); `environment.yml` here is the older `for-numpyro` export, no longer used.
 
 ## Run
 ```
-conda activate for-numpyro
+conda activate condensate-env
 python main.py --task mnist --labels 4 9 --P 1000                 # erf, N1 = 1000, T = 0.05, l0 = l1 = 1
 python main.py --task mnist --labels 0 1 --P 4000 --act relu
 python main.py --task mnist --labels 4 9 --P 4000 --saveReadouts   # readout spectrum (Fig. 1c)
