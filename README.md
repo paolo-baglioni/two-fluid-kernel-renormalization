@@ -12,6 +12,7 @@ share `data.py`, so the theory and the sampler see exactly the same subsets, nor
 ├── hmc-code/            HMC (NUTS) sampling of the Bayesian one-hidden-layer network   → ../hmc-runs/<name>/
 ├── th-code/             theory predictions: infinite width, KR and 2F-KR on the same data → ../th-runs/<name>/
 ├── deepbays/            the version of the deepbays package used by the code (installed from here)
+├── figures/real-data/   scripts and analysed data that redraw Fig. 1, Fig. 2 and Fig. S1 (no run needed)
 ├── condensate-env.yml   the conda environment
 └── REPRODUCE.md         the commands that reproduce Fig. 1, Fig. 2 and Fig. S1
 ```
@@ -22,7 +23,7 @@ Each subdirectory has its own `README.md` with the options, the output files and
 
 Create the conda environment and install the `deepbays` package of this repository into it:
 ```
-conda env create -f condensate-env.yml       # Python 3.13, numpy, scipy, jax, numpyro, torch, torchvision, jupyter
+conda env create -f condensate-env.yml       # Python 3.13, numpy, scipy, matplotlib, jax, numpyro, torch, torchvision, jupyter
 conda activate condensate-env
 pip install -e ./deepbays                    # the deepbays version shipped here, not the one on PyPI
 ```

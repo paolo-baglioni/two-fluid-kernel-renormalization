@@ -1,4 +1,4 @@
-# Environment for hmc-code and th-code: only the packages the code needs, at the versions of the environment
+# Environment for hmc-code, th-code and the figure scripts: only the packages the code needs, at the versions of the environment
 # in which the runs of the paper were checked (Python 3.13).
 #   conda env create -f condensate-env.yml
 #   conda activate condensate-env
@@ -14,6 +14,7 @@ dependencies:
   - pip:                   # numpy / scipy from pip too: the conda-forge builds load a second OpenMP runtime next to torch's
       - numpy==2.3.5
       - scipy==1.16.3
+      - matplotlib==3.10.6     # only for the figure scripts in figures/
       - tqdm==4.67.1
       - jax==0.10.1
       - jaxlib==0.10.1
