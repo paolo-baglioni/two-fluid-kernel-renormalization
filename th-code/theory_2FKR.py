@@ -98,8 +98,6 @@ VERSION = "2026-12-01c"          # saved with every point by main.py.  c = backw
                                  # found while working on a sector replaces the one of its sector).  b = sector normalisation c_m, random direct starts
                                  # and restarts of the new unit, two parent solutions per sector + the line of the
                                  # starts of the paper, early stop of the stalled relaxations of relu, bulk readouts
-                                 # 2026-12-03: the (rho, kappa) closure and the s scan were removed; the results of the closure of the
-                                 # paper are unchanged, so the version (and the points already computed) stay the same.
 CLOSURE = "clip"                 # key of the closure in the sector dicts and in the saved points: the clipped-curvature closure (S21)
 
 

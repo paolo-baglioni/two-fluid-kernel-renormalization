@@ -1,77 +1,172 @@
-# hmc-code — HMC of the one-hidden-layer network, one command per run
+# hmc-code: Hamiltonian Monte Carlo of the one-hidden-layer Bayesian network
 
-Restructured copy of the sampler of `~/hmc-nn-debug` (NUTS via numpyro / jax, step size and mass matrix
-adapted in the warmup; single precision by default, `--float64` for double). All parameters are given on
-the command line; `main.py` creates the run folder `../hmc-runs/<name>/` with `parameters.json` and appends
-the observables to it while sampling. It only prints to stdout: the sbatch scripts redirect it to
-`<folder>/output.txt`. Every saved sample gives the train loss, the test loss and
-the bulk renormalization `Q` and the number of condensed units (gap criterion, SM Sec. S1). Analysis elsewhere.
+Samples the posterior of the network
+
+```
+f(x) = N1^(-1/2) Σ_i v_i σ(w_i · x / √N0),     w_i ~ N(0, 1/λ0),   v_i ~ N(0, 1/λ1),
+```
+
+with a Gaussian likelihood of variance `T`, using the No-U-Turn Sampler (NUTS) of NumPyro on JAX. The step size
+and the mass matrix are adapted during the warmup. One command is one run: all the parameters are given on the
+command line, `main.py` creates the run folder `../hmc-runs/<name>/`, writes `parameters.json` there and appends
+the observables while it samples.
+
+Every saved sample gives the train loss, the test loss, the bulk renormalization `Q_bulk` and the number of
+condensed units, as defined in Sec. S1 of the Supplemental Material.
 
 ## Files
-- `main.py` — the run (`python main.py -h` lists the options).
-- `data.py` — MNIST / Fashion-MNIST / CIFAR two-class tasks (same subset and normalization as deepbays, labels ±1;
-  Fashion-MNIST classes: 0 T-shirt/top, 1 Trouser, 2 Pullover, 3 Dress, 4 Coat, 5 Sandal, 6 Shirt, 7 Sneaker, 8 Bag, 9 Ankle boot),
-  single-index teacher `y = g(w*·x/√N0)` with Gaussian inputs (`--task single_index --teacherAct erf|relu`).
-  The data live in `../data` (default `--dataDir`, torchvision layout: `MNIST/`, `FashionMNIST/`,
-  `cifar-10-batches-py/`); torchvision downloads a missing dataset there on first use.
-- `observables.py` — readout posterior given `W` (`v̄`, `Cov`) → `Q`, condensed units; collapsed likelihood.
-- `BNNclass.py`, `functions.py` — unchanged from `hmc-nn-debug`. The environment is `../condensate-env.yml`
-  (installation: `../README.md`).
+- `main.py`: the run. `python main.py -h` lists the options.
+- `BNNclass.py`: the network as a NumPyro model, its forward pass and the mean squared error of a set of samples.
+- `observables.py`: the posterior of the readouts given the hidden weights, the condensed units, `Q_bulk`, the
+  exact conditional losses and the likelihood with the readouts integrated out.
+- `data.py`: the datasets (see "Data").
+- `functions.py`: selection of the JAX device (GPU if available, otherwise CPU).
+
+The environment is `../condensate-env.yml`. Its installation is described in `../README.md`.
 
 ## Run
 ```
 conda activate condensate-env
-python main.py --task mnist --labels 4 9 --P 1000                 # erf, N1 = 1000, T = 0.05, l0 = l1 = 1
+python main.py --task mnist --labels 4 9 --P 1000                  # erf, N1 = 1000, T = 0.05, λ0 = λ1 = 1
 python main.py --task mnist --labels 0 1 --P 4000 --act relu
-python main.py --task mnist --labels 4 9 --P 4000 --saveReadouts   # readout spectrum (Fig. 1c)
-python main.py --task fashion --labels 0 6 --P 1000                # Fashion-MNIST T-shirt/top vs Shirt
-python main.py --task single_index --N0 40 --N1 500 --P 2000      # Fig. 2(e): erf teacher, Gaussian inputs
-python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16        # Fig. 3: l1 = s, T = 0.05/s
-python main.py --task cifar --labels 0 1 --N0 3072 --P 1000 --act relu --s 1000
-python main.py --task mnist --labels 4 9 --P 4000 --collapsed     # readouts integrated analytically (SM)
-python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 1000 --float64   # double precision (slower on GPU)
+python main.py --task fashion --labels 1 9 --P 2000                 # Fashion-MNIST Trouser vs Ankle boot
+python main.py --task cifar --labels 0 1 --N0 3072 --P 1000 --act relu
+python main.py --task mnist --labels 4 9 --P 6000 --saveReadouts    # also save the readouts of every unit
+python main.py --task mnist --labels 4 9 --P 4000 --collapsed       # readouts integrated analytically
 python main.py --task mnist --labels 4 9 --P 11000 --act relu --warmup 2000 \
-    --initFrom ../hmc-runs/hmc-mnist49_relu_N0_784_N1_1000_L_1_l0_1.0_l1_1.0_P_6000_Pt_1000_wp_1000_T_0.05   # start from a P=6000 run
+    --initFrom ../hmc-runs/hmc-mnist49_relu_N0_784_N1_1000_L_1_l0_1.0_l1_1.0_P_6000_Pt_1000_wp_1000_T_0.05
 ```
-Chain length: `--epochs` trajectories in total, of which `--warmup` are warmup (defaults 5e7 and 1000:
-sampling then goes on until the walltime stops the job), one sample saved every `--savingStep` trajectories,
-outputs flushed every `--bufferSize` saved samples.
+The program prints to the standard output only. To keep the log, redirect it:
+`python main.py ... > ../hmc-runs/<name>/output.txt`.
 
-## Output of a run (`../hmc-runs/<name>/`, one value per saved sample)
-- `parameters.json` — the parameters (including the command line); `output.txt` — the log, written by the
-  `>` redirection of the sbatch script (locally: `python main.py ... > ../hmc-runs/<name>/output.txt`).
-- `trainLoss.npy`, `testLoss.npy` — MSE of the sampled network (`--collapsed`: of the exact conditional predictor).
-- `Qbulk.npy` — `Q = l1 ⟨v̄_i² + Cov_ii⟩` over the bulk (non-condensed) units. Condensed units, per sample (SM Sec. S1,
-  `observables.gap_condensed`): sort `z_i = |v̄_i| √l1` in decreasing order and compute the ratios `z_(j) / z_(j+1)` for
-  `j = 1 … --kmax` (default 20). If the largest is `≥ --rstar` (default 1.55) the `j` units above it are condensed,
-  otherwise none. 1.55 is about the 99.9% quantile of the largest ratio for a purely Gaussian bulk of 1000 units,
-  independent of its scale: a Gaussian bulk is flagged in ~0.15% of the samples.
-- `nCond.npy` — number of condensed units.
-- Older runs also hold `Q.npy`, `nCondensed.npy` (3σ cut), `Qgap.npy`, `nGap.npy` (3σ + gap) and `QgapMin.npy`,
-  `nGapMin.npy` (3σ + gap ≥ 1.55), written by earlier versions; they are no longer updated.
-- `readoutMean.npy` — `(samples, N1)` float32, the conditional readout means `v̄_i √l1` of every unit (prior standard
-  deviations, unsorted), only with `--saveReadouts`: the sorted readout spectrum of Fig. 1(c). 4·N1 bytes per sample
-  (40 MB for 10 000 samples at N1 = 1000).
-- `lastConfig.npz` — the last saved weights (`w1`, `w_out`).
-- `checkpoint.pkl` — the full sampler state after the last stint (weights, momentum, step size, mass matrix,
-  stint counter), rewritten atomically after every stint.
+### Options
 
-## Starting procedure (automatic, printed at the top of the output)
-- Folder already holds the train / test histories and `checkpoint.pkl` → **restart**: the last configuration and
-  the sampler state are loaded, the chain continues and appends to the same files (the trajectories are the
-  same an uninterrupted run would have produced; rows written after the last checkpoint by a job killed
-  mid-stint are dropped first). A larger `--epochs` extends a finished run; `parameters.json` records every restart.
-  An output that did not exist when the run started (e.g. `Qbulk.npy`, `nCond.npy` for runs started before they were
-  added, or `readoutMean.npy` when `--saveReadouts` is added on a restart) begins at the restart: its rows are the
-  **last** samples of the chain (align them to the end of `trainLoss.npy`).
-- Otherwise → **start from scratch**. `--fresh` forces this even if a checkpoint exists.
-  The initial weights are numpyro's default (every weight uniform in (−2, 2)), or, with `--initFrom <run folder>`,
-  the `lastConfig.npz` of another run with the same network and sampler (N0, N1, L, `--collapsed`; task, labels and
-  activation are checked against its `parameters.json`), typically the same task at a smaller P. At large P the
-  chains started from the default can stay stuck: the warmup adapts the mass matrix before the chain reaches the
-  posterior (inverse mass ~1e-5, train loss far above the smaller-P runs; seen at P = 11000 MNIST 4 vs 9 relu even
-  with `--warmup 3000`). From the weights of a smaller-P run the warmup starts close to the posterior. The run name
-  gets `_init_P_<P of that run>`, so it never resumes the folder of a default-started run. `--initFrom` is ignored
-  on a restart (the chain continues from its own checkpoint).
+| group | option | default | meaning |
+|---|---|---|---|
+| network | `--N0` | 784 | input dimension (784 MNIST and Fashion-MNIST, 3072 or 1024 CIFAR-10) |
+| | `--N1` | 1000 | hidden units |
+| | `--L` | 1 | hidden layers |
+| | `--l0`, `--l1` | 1, 1 | prior precisions `λ0` (hidden weights) and `λ1` (readouts) |
+| | `--T` | 0.05 | temperature (variance of the likelihood) |
+| | `--act` | `erf` | activation: `erf`, `relu`, `tanh`, `linear` |
+| | `--s` | none | sets `λ1 = s` and `T = T / s` |
+| data | `--task` | `mnist` | `mnist`, `fashion`, `cifar`, `single_index`, `linear`, `synthetic_1hl` |
+| | `--labels` | 4 9 | the two classes (smaller label → −1, larger → +1) |
+| | `--P` | required | training examples |
+| | `--Pt` | 1000 | test examples |
+| | `--dataSeed` | 1234 | seed of the data subset, or of the teacher |
+| | `--teacherAct` | `--act` | nonlinearity of the `single_index` teacher |
+| | `--dataDir` | `../data` | folder of the datasets |
+| sampler | `--collapsed` | off | sample the hidden weights only, with the readouts integrated analytically |
+| | `--targetAccept` | 0.8 | target acceptance probability of the step-size adaptation |
+| | `--epochs` | 5·10⁷ | total number of trajectories, warmup included |
+| | `--warmup` | 1000 | warmup trajectories |
+| | `--savingStep` | 10 | one sample is saved every `savingStep` trajectories |
+| | `--bufferSize` | 100 | saved samples per stint (the outputs are written after every stint) |
+| | `--seed` | 0 | seed of the chain |
+| | `--initFrom` | none | run folder whose last configuration is the initial one (see "Starting procedure") |
+| | `--float64` | off | double precision (the default is single precision) |
+| | `--progress` | off | NumPyro progress bar |
+| observables | `--rstar` | 1.55 | threshold of the gap criterion |
+| | `--kmax` | 20 | number of ratios among which the gap is searched |
+| | `--saveReadouts` | off | also save the conditional readout means of all the units |
+| run folder | `--runsDir` | `../hmc-runs` | where the run folders are created |
+| | `--tag` | `hmc` | prefix of the run name |
+| | `--fresh` | off | ignore a checkpoint found in the folder and start from scratch |
 
-So after the walltime kills a job, just submit the same sbatch file again.
+### Name of a run
+```
+<tag>-<task><labels>_<act>_N0_<N0>_N1_<N1>_L_<L>_l0_<λ0>_l1_<λ1>_P_<P>_Pt_<Pt>_wp_<warmup>_T_<T>
+```
+for example `hmc-mnist49_erf_N0_784_N1_1000_L_1_l0_1.0_l1_1.0_P_1000_Pt_1000_wp_1000_T_0.05`. A suffix is added
+for every option that is not the default: `_teacher_<act>`, `_s_<s>`, `_collapsed`, `_float64`, `_seed_<seed>`,
+`_init_P_<P>` (with `--initFrom`, the `P` of the run it starts from).
+
+## Data
+- **`mnist`, `fashion`, `cifar`**: two classes of MNIST, Fashion-MNIST or CIFAR-10. The images of the two classes
+  are taken in the order of the dataset and permuted with `numpy.random.RandomState(dataSeed)`. The first `P`
+  are the training set, and the first `Pt` of the test split (same procedure) are the test set. The inputs are
+  normalized with the global mean and standard deviation of the training subset. Labels are ±1.
+  For CIFAR-10, `--N0 3072` keeps the three colour channels and `--N0 1024` converts to grey levels.
+  Fashion-MNIST classes: 0 T-shirt/top, 1 Trouser, 2 Pullover, 3 Dress, 4 Coat, 5 Sandal, 6 Shirt, 7 Sneaker,
+  8 Bag, 9 Ankle boot.
+- **`single_index`**: Gaussian inputs and a teacher `y = g(w* · x / √N0)` with `|w*|² = N0`, where `g` is
+  `--teacherAct` (`erf`, `tanh`, `linear`, or `relu` with its mean `1/√(2π)` subtracted).
+- **`linear`**: `single_index` with `g` the identity.
+- **`synthetic_1hl`**: a random one-hidden-layer teacher, from the `deepbays` package of this repository.
+
+The datasets are read from `--dataDir` in the torchvision layout (`MNIST/`, `FashionMNIST/`,
+`cifar-10-batches-py/`). A dataset that is missing is downloaded there by torchvision at the first use.
+`data.py` is the same file as in `../th-code`, so the theory is computed on the same examples.
+
+## Chain
+The run consists of `--warmup` trajectories of warmup followed by stints of `savingStep × bufferSize`
+trajectories. One sample is saved every `savingStep` trajectories, so each stint adds `bufferSize` rows to every
+output. The number of stints is `(epochs − warmup) // (savingStep × bufferSize)`. With the default `--epochs`
+the run goes on until it is stopped.
+
+The samples of the warmup are saved too: the first `warmup / savingStep` rows of every output (100 with the
+defaults) belong to the warmup and are not samples of the posterior.
+
+## Output of a run
+All the files are in `../hmc-runs/<name>/`. The `.npy` files have one row per saved sample.
+
+- `parameters.json`: the parameters and the command line.
+- `trainLoss.npy`, `testLoss.npy`: mean squared error of the sampled network on the training and on the test
+  set. With `--collapsed` the readouts are not sampled, and the files hold the exact conditional losses
+  `E_v[(f − y)² | W]`.
+- `Qbulk.npy`: the bulk renormalization, `Q_bulk = λ1 ⟨v̄_i² + Var(v_i)⟩` averaged over the units that are not
+  condensed.
+- `nCond.npy`: the number of condensed units.
+- `readoutMean.npy` (only with `--saveReadouts`): array `(samples, N1)` in single precision, with the conditional
+  readout means `v̄_i √λ1` of all the units, in units of the prior standard deviation and in the order of the
+  units. It takes `4 N1` bytes per saved sample.
+- `lastConfig.npz`: the last saved weights (`w1`, and `w_out` unless `--collapsed`).
+- `checkpoint.pkl`: the state of the sampler after the last stint (weights, step size, mass matrix, number of
+  the stint). It is rewritten after every stint.
+
+### Readouts and condensed units
+Given the hidden weights `W`, the readouts are Gaussian under the posterior. With `Φ_μi = σ(w_i · x_μ / √N0) / √N1`,
+
+```
+Cov = (λ1 1 + ΦᵀΦ / T)⁻¹,        v̄ = Cov Φᵀ y / T,
+```
+
+and `Var(v_i) = Cov_ii`. These are computed for every saved sample. The condensed units are found with the gap
+criterion:
+
+1. sort `z_i = |v̄_i| √λ1` in decreasing order;
+2. compute the ratios `z_(j) / z_(j+1)` for `j = 1 … kmax`;
+3. if the largest ratio is at least `rstar`, the `j` units above it are condensed. Otherwise no unit is condensed.
+
+With the defaults (`rstar = 1.55`, `kmax = 20`) a purely Gaussian bulk of 1000 units is flagged as condensed in
+about 0.1% of the samples, whatever its scale.
+
+## Starting procedure
+The program decides how to start from the content of the run folder, and prints its choice at the top of the
+output.
+
+- **Restart.** If the folder holds `trainLoss.npy`, `testLoss.npy` and `checkpoint.pkl`, the chain continues from
+  the checkpoint and appends to the same files. The trajectories are those an uninterrupted run would have
+  produced. Rows written after the last checkpoint by a run stopped in the middle of a stint are removed first.
+  A larger `--epochs` extends a run that had finished. `parameters.json` records every restart.
+- **Start from scratch**, in every other case. `--fresh` forces it also when a checkpoint exists.
+
+A run stopped by the walltime of a cluster is therefore continued by submitting the same command again.
+
+An output that is requested for the first time on a restart (for example `readoutMean.npy` when `--saveReadouts`
+is added) begins at the restart. Its rows are the last samples of the chain and must be aligned to the end of
+`trainLoss.npy`.
+
+### Initial configuration
+A start from scratch uses the default initialization of NumPyro (every weight uniform in (−2, 2)), or, with
+`--initFrom <run folder>`, the `lastConfig.npz` of another run. That run must have the same `N0`, `N1`, `L` and
+the same sampler (`--collapsed` or not). Task, labels and activation are checked against its `parameters.json`.
+The warmup is then run as usual on the data of the new run.
+
+`--initFrom` is meant for large `P`, where a chain started from the default initialization can remain far from
+the posterior because the mass matrix is adapted before the chain has reached it. Starting from the last
+configuration of the same task at a smaller `P` avoids this.
+
+The name of a run started with `--initFrom` ends with `_init_P_<P of that run>`, so it has its own folder.
+On a restart `--initFrom` is ignored, and the chain continues from its own checkpoint.
