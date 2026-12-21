@@ -7,7 +7,7 @@ f(x) = N1^(-1/2) Σ_i v_i σ(w_i · x / √N0),     w_i ~ N(0, 1/λ0),   v_i ~ N
 ```
 
 with a Gaussian likelihood of variance `T`, on a given training set. It implements the Gaussian closure of
-*Two-Fluid Kernel Renormalization: Feature Learning as Condensation of Hidden Units in Bayesian Networks*
+*Two-Fluid Kernel Renormalization: Condensation of Hidden Units in Bayesian Neural Networks*
 (Supplemental Material, Sec. S3): a bulk of normal units described by kernel renormalization (KR), `m` condensed
 units, and the occupation `m*` chosen from the free energies `F(m)` of the sectors.
 
