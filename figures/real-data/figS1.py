@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HMC = os.path.join(HERE, "hmc-results", "")      # analysed HMC results
 TH = os.path.join(HERE, "th-results", "")        # theory curves
 
-# Same tasks, colours and sizes as fig2.py, two rows: (top) training error, (bottom) bulk renormalization Q.
+# Same tasks, colours and sizes as fig2.py, two rows: (top) train loss, (bottom) bulk renormalization Q.
 # hmc-results arrays: rows [alpha, P, train, train_err, test, test_err, Q, Q_err], one column per P.
 # Theory (th-code): trainLoss-*.npy rows [P, mse, bias, variance, N1, P]; orderParams-kr.npy rows [P, Q_KR, N1, P];
 # orderParams-2fkr.npy rows [P, Q_KR, Q_2FKR (sector m*), m*, ...]. Infinite width: Q = 1.
@@ -86,7 +86,7 @@ for k, (tag, root, title) in enumerate(tasks):
     fkr_Q = drop_P(np.load(root + "orderParams-2fkr.npy"))          # also holds m* (row 3)
     fkr_ls = ":" if tag == "relu-cifar-01" else "-"                    # as in fig2.py: 2F-KR = KR on CIFAR
 
-    # ---- top row: training error
+    # ---- top row: train loss
     a = ax[0, k]
     a.plot(iw_train[0, :] / 1000, iw_train[1, :], ls="--", color=color_iw, label="NNGP")
     a.plot(kr_train[0, :] / 1000, kr_train[1, :], ls="-", color=color_kr, label="KR")
@@ -118,7 +118,7 @@ for k, (tag, root, title) in enumerate(tasks):
         set_limits_log(a, np.concatenate(data_x), data_y[r])
         mlpstyle.add_panel_label(a, f"({'abcdefghij'[5*r + k]})")
 
-ax[0, 0].set_ylabel("Train. Err.")
+ax[0, 0].set_ylabel("train loss")
 ax[1, 0].set_ylabel(r"$Q_{\mathrm{bulk}}$")
 ax[0, 0].legend(fontsize=5, labelspacing=0.2)
 
