@@ -1,10 +1,11 @@
-# Replication of Figure 3
+# Replication of Figure 3 and Figure S2
 
 Figure 3 of *Two-Fluid Kernel Renormalization: Feature Learning as Condensation of Hidden Units in Bayesian
 Networks*: one-hidden-layer students on Gaussian inputs, N = N0, T = 0.05, λ0 = λ1 = 1.
 
 There is one HMC code in the repository, `hmc-code/`.  This folder holds everything else that the replication needs.
-**All commands below are run from `fig3-replication/`.**
+The figures themselves, with the analysed results they read, are in `../figures/teacher/` (its `README.md` says how to
+redraw them without running anything).  **All commands below are run from `fig3-replication/`.**
 
 | path | content |
 |---|---|
@@ -12,10 +13,11 @@ There is one HMC code in the repository, `hmc-code/`.  This folder holds everyth
 | `../hmc-code/run.py`, `../hmc-code/teacher_data.py` | new files next to it: two-index teacher, kept configurations, safer run names (see `MODIFICATIONS.md`) |
 | `theory/` | theory written from scratch (`replica.py`, `run_fig3.py`, `DERIVATION.md`), independent of `../th-code/` |
 | `jobs/` | writes and submits the SLURM scripts for the Parma cluster |
-| `analysis/` | collects the HMC runs and draws the figure |
+| `analysis/` | `collect_hmc.py` turns the run folders into `../figures/teacher/hmc-results/summary.json`; `compare_hmc_theory.py` |
 | `tests/` | checks of the theory and of the sampler |
 | `requirements/`, `container/` | pinned dependencies (every package, with hashes) and an Apptainer recipe |
-| `results/`, `figures/` | results and figures |
+| `results/cluster/` | logs and job accounting of the runs on Parma |
+| `../figures/teacher/` | `fig3.py`, `figS2.py`, `theory_table.py`, and the results they read (`hmc-results/`, `th-results/`) |
 
 ## Environments
 
@@ -38,7 +40,7 @@ CPU-only jaxlib and cannot recreate an environment on a Linux GPU node.
 `requirements/hmc-cuda12.lock` needs a host with glibc 2.27 or newer.  The Parma nodes run CentOS 7 (glibc 2.17),
 so there the container is the only route; its base image (`python:3.14.0-slim-bookworm`) is pinned by digest.  The CUDA
 lock file was installed, with hash checking, when the image was built on Parma on 2026-12-10 (image sha256
-`e5de57a4435b8b9f…`, 3.1 GB).  The CPU and theory lock files **have not yet been installed** on a Linux machine.  The theory results in `results/` were produced on
+`e5de57a4435b8b9f…`, 3.1 GB).  The CPU and theory lock files **have not yet been installed** on a Linux machine.  The theory results in `../figures/teacher/th-results/` were produced on
 macOS (Apple M4 Pro) with the versions pinned in `requirements/theory.lock` (except matplotlib, 3.8.0 there).
 
 ## Theory
@@ -118,15 +120,20 @@ On the cluster, collect the runs:
 apptainer exec --bind "$(dirname "$PWD")" container/fig3.sif python3 analysis/collect_hmc.py
 ```
 
-Copy `results/hmc/summary.json` back (or stay on a machine with the theory environment) and draw:
+This writes `../figures/teacher/hmc-results/summary.json`.  Copy it back (or stay on a machine with the theory
+environment) and draw Fig. 3 and Fig. S2:
 
 ```bash
-.venv-theory/bin/python analysis/plot_fig3.py
+cd ../figures/teacher
+python3 fig3.py && python3 figS2.py        # needs numpy, scipy, matplotlib (e.g. .venv-theory/bin/python)
 ```
 
-The finite-size analysis of the appendix figure uses `analysis/collect_occupancy.py` (per-sample number of condensed
-units and test loss of every run, run on the cluster like `collect_hmc.py`) and `analysis/finite_size.py` (table in
-`figures/finite_size.md`).  
+The theory curves are written by `theory/run_fig3.py` to `../figures/teacher/th-results/`:
+
+```bash
+.venv-theory/bin/python theory/run_fig3.py relu erf two0.5 two1
+```
+
 `collect_hmc.py` drops the warmup rows (the sampler stores them first in every history) and then half of the
 sampling as burn-in.  Look at `halves` in its output and at the traces before trusting a point: near a transition a
 chain started from the prior can sit in the metastable branch for a long time.
@@ -134,8 +141,8 @@ chain started from the prior can sit in the metastable branch for a long time.
 ## Results of the HMC runs (2026-12-04 to 12-09, Parma)
 
 The 43 default runs (one chain per point, `dataSeed` 1234, chain seed 0) completed: 2100 history rows each, all on the
-GPU, none restarted; checks and the GPU test in `results/cluster/`.  Figure: `figures/fig3.png`; every point against
-the theory: `figures/hmc_vs_theory.md` (`analysis/compare_hmc_theory.py`).
+GPU, none restarted; checks and the GPU test in `results/cluster/`.  Figure: `../figures/teacher/fig3.py`; every point against
+the theory: `../figures/teacher/hmc_vs_theory.md` (`analysis/compare_hmc_theory.py`).
 
 * The points lie on the theory branches.  erf (b), in the condensed phase: within 1.3 % of the one-unit loss
   (N0 = 250 and 500); two-index γ = 0.5 (c): one unit within 1.4 % (α = 5–8), two units within 0.5 % (α = 10–14);
@@ -178,10 +185,7 @@ the theory: `figures/hmc_vs_theory.md` (`analysis/compare_hmc_theory.py`).
    appending to its histories while `parameters.json` keeps the old seed. `run.py` adds `dataSeed` to the name.
 2. The warmup samples are written as the first `warmup // savingStep` rows of every history; the READMEs do not say so.
 3. `environment.yml` is not portable (above).
-4. `Q` and `nCondensed` use the threshold |v̄|√λ1 > 3 alone; the Letter also asks for a gap from the rest.  The
-   current sampler also saves `Qgap` and `nGap`, which include the gap.
-
-5. Without a visible GPU it runs on the CPU and only says so in its output.  The job scripts stop instead.
+4. Without a visible GPU it runs on the CPU and only says so in its output.  The job scripts stop instead.
 
 Checked and consistent: `observables.py` (Q, condensed count, exact losses, collapsed likelihood) against dense numpy
 in both of its branches (`tests/test_sampler_formulas.py`); priors, scalings, noise variance and the single-index

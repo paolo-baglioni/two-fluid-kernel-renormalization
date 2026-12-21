@@ -1,29 +1,82 @@
-#!/usr/bin/env python3
 """
-plot_paper_figs.py -- Figure 3 of the main text and Figure S2 of the supplement.
-    python analysis/plot_paper_figs.py
-      -> figures/fig_main.{pdf,png}      one column: (a) ReLU, (b) two-index gamma = 0.5
-      -> figures/fig_appendix.{pdf,png}  one row: (a) erf, (b) two-index gamma = 1,
-                                         (c) the gamma = 0.5 panel of the main text cut in alpha, (d) its histories
-Histories are means over consecutive blocks of 100 epochs, warmup excluded.
-"""
-import os
+teacher_common.py -- what Fig. 3 and Fig. S2 share: reading the analysed results, drawing the theory branches and the
+Monte Carlo points, legend, histories.  Imported by fig3.py, figS2.py and theory_table.py.
 
-import matplotlib.pyplot as plt          # plot_fig3 has already selected the Agg backend
+    th-results/<case>.json      theory: relu, erf, two0.5 (two-index, gamma = 0.5), two1 (gamma = 1)
+    hmc-results/summary.json    HMC: one entry per run (means, errors from blocks, history of the test loss)
+"""
+import json
+import os
+import sys
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
+from scipy.interpolate import PchipInterpolator
 
-import parma_style
-import plot_fig3
-from parma_style import COLORS, FS, INK, LW, hmc_points
-from plot_fig3 import MUTED, REPO, branch, load, losses
+import mplstyle_teacher
+from mplstyle_teacher import COLORS, FS, INK, LW, MUTED, hmc_points
 
-plot_fig3.COLOR.update(COLORS)          # losses() takes its colours from there
-th, hmc = load()
-COLUMN = 3.375       # inches, one PRL column (main figure)
-WIDTH = 7.0          # inches, full page (supplement)
-parma_style.use()
+HERE = os.path.dirname(os.path.abspath(__file__))
+COLUMN = 3.375       # inches, one PRL column (Fig. 3)
+WIDTH = 7.0          # inches, full page (Fig. S2)
+NAME = {"m0": "no condensate (KR)", "m1": "one condensed unit", "m2": "two condensed units"}
 SHORT = {"m0": "KR", "m1": "1 unit", "m2": "2 units"}
+
+
+def load():
+    th = {}
+    for name in ("relu", "erf", "two0.5", "two1"):
+        with open(os.path.join(HERE, "th-results", f"{name}.json")) as f:
+            th[name] = json.load(f)
+    with open(os.path.join(HERE, "hmc-results", "summary.json")) as f:
+        hmc = json.load(f)
+    return th, hmc
+
+
+th, hmc = load()
+mplstyle_teacher.use()
+
+
+def branch(res, label):
+    pts = {round(r["alpha"], 6): r for r in res["points"] if r["label"] == label}
+    return [pts[a] for a in sorted(pts)]
+
+
+def interpolant(rows, key):
+    a = np.array([r["alpha"] for r in rows])
+    f = PchipInterpolator(a, [key(r) for r in rows], extrapolate=False)
+    return a, f
+
+
+def losses(ax, res, logy):
+    """Every branch: solid where it has the largest free entropy, dashed where metastable."""
+    labels = [l for l in ("m0", "m1", "m2") if branch(res, l)]
+    phi = {l: interpolant(branch(res, l), lambda r: r["Phi"]) for l in labels}
+    for l in labels:
+        rows = branch(res, l)
+        a, f = interpolant(rows, lambda r: r["testLoss"])
+        extra = [v for v in res["transitions"].values() if isinstance(v, float)]
+        x = np.unique(np.concatenate([np.linspace(a[0], a[-1], 600), [e for e in extra if a[0] <= e <= a[-1]]]))
+        others = [np.nan_to_num(phi[o][1](x), nan=-np.inf) for o in labels if o != l]
+        stable = phi[l][1](x) >= np.max(others, axis=0) - 1e-9 if others else np.ones_like(x, bool)
+        for mask, style, lw in ((stable, "-", 2.0), (~stable, "--", 1.2)):
+            ax.plot(x, np.where(mask, f(x), np.nan), style, color=COLORS[l], lw=lw,
+                    label=NAME[l] if mask.any() and (style == "-" or not stable.any()) else None)
+        if l != "m0":
+            ax.plot(a[0], f(a[0]), "|", color=COLORS[l], ms=8)                     # lowest load solved on this branch
+    for key, v in res["transitions"].items():
+        if isinstance(v, float):
+            hi = key.split("->")[1]
+            lo = key.split("->")[0]
+            x_ok = [phi[o][1](v) for o in labels if o not in (lo, hi)]
+            if all(np.isnan(p) or p <= phi[hi][1](v) + 1e-6 for p in x_ok):      # an equilibrium transition
+                ax.axvline(v, color=MUTED, ls=":", lw=1)
+    if logy:
+        ax.set_yscale("log")
 
 
 def stable(key, label, alpha):
@@ -116,71 +169,19 @@ def tag(ax, letter, dx=-0.17, y=1.04):
 
 
 def save(fig, name):
-    for ext in ("pdf", "png"):
-        fig.savefig(os.path.join(REPO, "figures", f"{name}.{ext}"), dpi=220)
+    """<name>.pdf next to the script; <name>.png too with --png."""
+    for ext in ("pdf", "png") if "--png" in sys.argv else ("pdf",):
+        path = os.path.join(HERE, f"{name}.{ext}")
+        fig.savefig(path, dpi=220)
+        print("saved", path)
 
 
-# the two panels of the main text; the second is drawn again (cut in alpha) in the supplement
+# the panels of the main text; the second is drawn again (cut in alpha) in the supplement
 # alpha = 2 is left out of the ReLU panel: its markers crowd the point at alpha = 2.1 (it stays in the data and tables)
 RELU = ("relu", lambda r: single("relu")(r) and abs(r["alpha"] - 2.0) > 1e-9)
 TWO = ("two0.5", two(0.5))
-RUNS = [("i", two(0.5), 250, 4.0, "two0.5", ("m0", "m1"), r"$N_0 = 250$, $\alpha = 4$"),
-        ("ii", two(0.5), 250, 10.0, "two0.5", ("m1", "m2"), r"$N_0 = 250$, $\alpha = 10$")]
 
 
 def two_index_ticks(ax):
     ax.set_yticks([0.02, 0.05, 0.1])
     ax.set_yticklabels(["0.02", "0.05", "0.1"])
-
-
-# main text: one column
-fig = plt.figure(figsize=(COLUMN, 2.0), layout="constrained")
-fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.02)
-panels, below = fig.subfigures(2, 1, height_ratios=(1.53, 0.47))
-a, b = panels.subplots(1, 2)
-loss_panel(a, *RELU, "ReLU teacher", False, scale=0.75)
-loss_panel(b, *TWO, r"two-index, $\gamma = 0.5$", True, scale=0.75)
-b.set_ylabel("")
-b.set_xticks([4, 8, 12])
-two_index_ticks(b)
-a.set_xticks([1, 2, 3, 4])
-tag(a, "a", -0.27)
-tag(b, "b", -0.2)
-shared_legend(below, (a, b), loc="center", by_kind=True, fontsize=FS - 1, handlelength=1.4, handletextpad=0.4,
-              columnspacing=1.0, borderpad=0.0, labelspacing=0.25)
-save(fig, "fig_main")
-
-# supplement, one row: (a), (b), the other two teachers; (c) the gamma = 0.5 panel of the main text;
-# (d) the Monte Carlo histories of the two runs circled in (c).
-fig = plt.figure(figsize=(WIDTH, 2.15), layout="constrained")
-fig.get_layout_engine().set(w_pad=0.025, h_pad=0.01, hspace=0.02, wspace=0.02)
-grid = fig.add_gridspec(2, 4, width_ratios=(1, 1, 1, 1.15))
-a, b, c = (fig.add_subplot(grid[:, j]) for j in range(3))
-loss_panel(a, "erf", single("erf"), "erf teacher", False, scale=0.75)
-loss_panel(b, "two1", two(1.0), r"two-index, $\gamma = 1$", True, scale=0.75)
-loss_panel(c, *TWO, r"two-index, $\gamma = 0.5$", True, scale=0.75)
-a.set_xticks([2, 3, 4, 5, 6])
-b.set(xticks=[4, 6, 8, 10], ylabel="")
-c.set(xlim=(2.5, 11.4), ylim=(0.0145, 0.175), xticks=[3, 5, 7, 9, 11], ylabel="")
-two_index_ticks(c)
-
-for row, (mark, select, N0, alpha, key, labels, title) in enumerate(RUNS):
-    r = pick(select, N0, alpha)
-    c.plot(alpha, r["testLoss"], "o", ms=8, mfc="none", mec=INK, mew=0.7, zorder=6)
-    c.annotate(mark, (alpha, r["testLoss"]), xytext=(-7, -7), textcoords="offset points",
-               ha="right", va="top", style="italic")
-    ax = fig.add_subplot(grid[row, 3])
-    history(ax, r, key, labels, f"{mark}: {title}")
-    ax.set_xticks([0, 5, 10, 15, 20])
-    ax.set_ylabel("test loss")
-    if row == 0:
-        tag(ax, "d", -0.3, 1.09)
-        ax.tick_params(labelbottom=False)
-    else:
-        ax.set_xlabel("HMC epochs / 1000")
-tag(a, "a", -0.27)
-tag(b, "b", -0.2)
-tag(c, "c", -0.2)
-shared_legend(fig, (a, b, c))
-
-save(fig, "fig_appendix")

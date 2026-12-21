@@ -1,6 +1,6 @@
 # Modifications with respect to Paolo's code
 
-Reference: `hmc-code/` of `paolo-baglioni/2fkr-debug`, branch `main`, commit `38d6c5d` (2026-12-07).
+Reference: `hmc-code/` of `paolo-baglioni/2fkr-debug`, branch `main`, commit `5c3a54f`.
 
 ## One HMC code, existing files not modified
 
@@ -8,7 +8,7 @@ The replication runs `hmc-code/` itself; there is no second copy.  No existing f
 files are added there, `run.py` and `teacher_data.py`.  To check it:
 
 ```bash
-git diff 38d6c5d --stat -- hmc-code th-code deepbays
+git diff 5c3a54f --stat -- hmc-code th-code deepbays
 ```
 
 lists the two new files and nothing else.  `th-code/` and `deepbays/` are neither used nor touched.  The theory in
@@ -35,7 +35,7 @@ bit for bit.
 | `--epochs` (warmup included) | 21000 | 5·10^7 (until the walltime) |
 | `--Pt` | 10000 | 1000 |
 | `--bufferSize` | 20 | 100 |
-| `--saveCondensate`, `--keepConfigs` | on | off |
+| `--keepConfigs` | on | off |
 
 `--warmup 1000`, `--savingStep 10`, `T = 0.05`, `λ0 = λ1 = 1` and `dataSeed 1234` are the defaults or those of the
 figure.
@@ -53,6 +53,9 @@ instead of 0.5.1, which has no Python 3.14 wheel on PyPI.  The CUDA 12 libraries
 | directory | content |
 |---|---|
 | `jobs/` | writes and submits one SLURM script per run (Parma) |
-| `analysis/` | collects the runs and draws the figures |
+| `analysis/` | collects the runs (`collect_hmc.py`) and compares them with the theory (`compare_hmc_theory.py`) |
 | `tests/` | checks of the sampler (restart, recomputation of observables) and of the theory |
 | `theory/` | independent theory code |
+
+Outside this folder: `figures/teacher/` (scripts that draw Fig. 3 and Fig. S2, with the analysed HMC results and the
+theory results they read), organised like `figures/real-data/`.

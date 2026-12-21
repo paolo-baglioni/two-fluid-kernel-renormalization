@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 compare_hmc_theory.py -- HMC test losses against the theory branches at the same load.
-    python analysis/compare_hmc_theory.py            -> figures/hmc_vs_theory.md
+    python analysis/compare_hmc_theory.py            -> ../figures/teacher/hmc_vs_theory.md
 The branch listed is the one closest to the HMC value; with n_cond (mean number of units above the sampler's
 condensation threshold) it shows which phase the chain was in.  Differences are finite-size and sample effects:
 the statistical error of the chain is the "err" column.
@@ -9,9 +9,9 @@ the statistical error of the chain is the "err" column.
 import json
 import os
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-H = json.load(open(os.path.join(REPO, "results", "hmc", "summary.json")))
-R = {c: json.load(open(os.path.join(REPO, "results", "theory", f"{c}.json"))) for c in ("relu", "erf", "two0.5", "two1")}
+FIG = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "figures", "teacher")
+H = json.load(open(os.path.join(FIG, "hmc-results", "summary.json")))
+R = {c: json.load(open(os.path.join(FIG, "th-results", f"{c}.json"))) for c in ("relu", "erf", "two0.5", "two1")}
 NAME = {"relu": "ReLU", "erf": "erf", "two0.5": "two-index, γ = 0.5", "two1": "two-index, γ = 1"}
 
 
@@ -35,6 +35,6 @@ for r in sorted(H, key=lambda r: (case(r), r["N0"], r["alpha"])):
     lines.append(f"| {NAME[c]} | {r['N0']} | {r['alpha']:g} | {r['testLoss']:.5f} | {r['testLoss_err'] or 0:.5f} | "
                  f"{f(v['m0'])} | {f(v['m1'])} | {f(v['m2'])} | {dict(m0='KR', m1='1 unit', m2='2 units')[best]} | "
                  f"{100 * (r['testLoss'] / avail[best] - 1):+.2f} % | {r.get('nCondensed', float('nan')):.2f} |")
-with open(os.path.join(REPO, "figures", "hmc_vs_theory.md"), "w") as f:
+with open(os.path.join(FIG, "hmc_vs_theory.md"), "w") as f:
     f.write("\n".join(lines) + "\n")
 print("\n".join(lines))

@@ -3,7 +3,7 @@
 run_fig3.py -- all theory curves of Figure 3: every branch (m = 0, 1, 2) followed in alpha down to its spinodal,
 and the transitions where the free entropies cross.
 
-    python run_fig3.py relu erf two0.5 two1 [--out ../results/theory]
+    python run_fig3.py relu erf two0.5 two1 [--out ../../figures/teacher/th-results]
 
 One JSON file per case, rewritten after every solved point.
 """
@@ -187,7 +187,7 @@ def find_transitions(name, res):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cases", nargs="+", choices=list(CASES))
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "results", "theory"))
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "figures", "teacher", "th-results"))
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     for c in args.cases:

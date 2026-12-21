@@ -21,7 +21,7 @@ cd ../hmc-code
 set +e
 SECONDS=0
 timeout 45m $run run.py --task single_index --act erf --N0 500 --N1 500 --P 2000 --Pt 10000 --warmup 200 \
-    --epochs 400 --savingStep 10 --bufferSize 10 --saveCondensate --fresh --runsDir "$SLURM_SUBMIT_DIR/hmc-timing"
+    --epochs 400 --savingStep 10 --bufferSize 10 --fresh --runsDir "$SLURM_SUBMIT_DIR/hmc-timing"
 rc=$?
 set -e
 echo "timing run: exit $rc after $SECONDS s"

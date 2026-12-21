@@ -1,5 +1,6 @@
 """
-parma_style.py -- the "Parma" look of the paper figures, after a colleague's notebook (MNIST / CIFAR figure):
+mplstyle_teacher.py -- the look of Fig. 3 and Fig. S2, after the notebook of Fig. 2 (same family as
+../real-data/mplstyle_parma_deepfc.py, which the real-data figures use):
 boxed black axes, thick theory lines, black Monte Carlo points with capped error bars
 (marker, size and cap size as in the notebook of Fig. 2).
 
@@ -8,7 +9,7 @@ Colours: green = no condensed unit, orange = one (the orange of Fig. 2, matplotl
 import matplotlib.pyplot as plt
 
 COLORS = {"m0": "#2aa84a", "m1": "#ff7f0e", "m2": "#168bff"}
-INK = "#000000"
+INK, MUTED = "#000000", "#6f6e69"     # text and lines; transition lines and light annotations
 FS = 7
 LW = {"-": 1.9, "--": 1.3}          # stable and metastable branches
 

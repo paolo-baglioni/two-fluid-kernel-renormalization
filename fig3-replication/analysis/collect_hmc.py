@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-collect_hmc.py -- summarises the HMC runs of hmc-runs/ into results/hmc/summary.json.  numpy + scipy only.
+collect_hmc.py -- summarises the HMC runs of hmc-runs/ into ../figures/teacher/hmc-results/summary.json (the file that
+the figure scripts read).  numpy + scipy only.
 
     python analysis/collect_hmc.py [--runs hmc-runs] [--discard 0.5]
 
@@ -19,7 +20,8 @@ import numpy as np
 from scipy.special import erf
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [os.path.join(os.path.dirname(REPO), "hmc-code")]
+ROOT = os.path.dirname(REPO)
+sys.path[:0] = [os.path.join(ROOT, "hmc-code")]
 import data
 from teacher_data import MultiIndexTeacherData
 
@@ -77,8 +79,10 @@ def summarise(folder, discard):
     nwarm = prm["warmup"] // prm["savingStep"]
     res = {k: prm.get(k) for k in ("task", "act", "gamma", "N0", "N1", "P", "T", "seed", "dataSeed")}
     res.update(alpha=prm["P"] / prm["N0"], folder=os.path.basename(folder))
-    for name in ("testLoss", "trainLoss", "Q", "nCondensed"):
+    for name, alias in (("testLoss", None), ("trainLoss", None), ("Q", "Qbulk"), ("nCondensed", "nCond")):
         p = os.path.join(folder, name + ".npy")
+        if not os.path.exists(p) and alias:
+            p = os.path.join(folder, alias + ".npy")
         if not os.path.exists(p):
             continue
         a = np.load(p)[nwarm:]
@@ -99,7 +103,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", default=os.path.join(REPO, "hmc-runs"))
     ap.add_argument("--discard", type=float, default=0.5)
-    ap.add_argument("--out", default=os.path.join(REPO, "results", "hmc", "summary.json"))
+    ap.add_argument("--out", default=os.path.join(ROOT, "figures", "teacher", "hmc-results", "summary.json"))
     a = ap.parse_args()
     out = [r for r in (summarise(d, a.discard) for d in sorted(glob.glob(os.path.join(a.runs, "*")))
                        if os.path.exists(os.path.join(d, "parameters.json"))) if r]

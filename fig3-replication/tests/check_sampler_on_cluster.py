@@ -37,6 +37,20 @@ def load(folder, name):
     return np.load(os.path.join(folder, name + ".npy"))
 
 
+def gap_condensed(vbar, l1, rstar, kmax):
+    """The sampler's criterion (hmc-code/observables.py, SM Sec. S1): z = |vbar| sqrt(l1) sorted in decreasing order; if the
+    largest ratio z_(j) / z_(j+1), j = 1 ... kmax, is >= rstar the j units above it are condensed, otherwise none."""
+    z = np.abs(vbar) * np.sqrt(l1)
+    order = np.argsort(-z)
+    a = z[order]
+    K = min(kmax, len(z) - 1)
+    ratio = a[:K] / np.maximum(a[1:K + 1], 1e-30)
+    condensed = np.zeros(len(z), bool)
+    if ratio.max() >= rstar:
+        condensed[order[:int(np.argmax(ratio)) + 1]] = True
+    return condensed
+
+
 def recompute(folder):
     prm = json.load(open(os.path.join(folder, "parameters.json")))
     if prm["task"] == "two_index":
@@ -52,7 +66,7 @@ def recompute(folder):
     P_ = phi(x)
     Cov = np.linalg.inv(l1 * np.eye(N1) + P_.T @ P_ / T)
     vbar = Cov @ P_.T @ y / T
-    bulk = np.abs(vbar) * np.sqrt(l1) <= prm["thr"]
+    bulk = ~gap_condensed(vbar, l1, prm["rstar"], prm["kmax"])
     return test, l1 * np.mean((vbar ** 2 + np.diag(Cov))[bulk])
 
 
@@ -66,17 +80,17 @@ def main():
         n_warm, n = 200 // 10, 200 // 10 + 3 * 5
         assert len(load(full, "testLoss")) == n, len(load(full, "testLoss"))
         print(f"1. rows: {n}, of which the first {n_warm} are warmup samples")
-        for name in ("trainLoss", "testLoss", "Q"):
+        for name in ("trainLoss", "testLoss", "Qbulk"):
             p, q = load(full, name), load(part, name)
             assert p.shape == q.shape, (name, p.shape, q.shape)
             print(f"2. {name}: max |straight - restarted| = {np.max(np.abs(p - q)):.2e}")
             assert np.allclose(p, q, rtol=1e-6), f"restart changes {name}"
-        two = launch(f"--task two_index --gamma 0.5 --act erf {BASE} --epochs 250 --keepConfigs --saveCondensate", a)
+        two = launch(f"--task two_index --gamma 0.5 --act erf {BASE} --epochs 250 --keepConfigs", a)
         for folder in (full, two):
             test, Q = recompute(folder)
-            print(f"3. testLoss {load(folder, 'testLoss')[-1]:.8f} / {test:.8f}   Q {load(folder, 'Q')[-1]:.8f} / {Q:.8f}")
+            print(f"3. testLoss {load(folder, 'testLoss')[-1]:.8f} / {test:.8f}   Q {load(folder, 'Qbulk')[-1]:.8f} / {Q:.8f}")
             assert np.isclose(load(folder, "testLoss")[-1], test, rtol=1e-6)
-            assert np.isclose(load(folder, "Q")[-1], Q, rtol=1e-6)
+            assert np.isclose(load(folder, "Qbulk")[-1], Q, rtol=1e-6)
         assert len(os.listdir(os.path.join(two, "configs"))) >= 2
         print("4. two_index and --keepConfigs: ok")
     print("ALL CHECKS PASSED")

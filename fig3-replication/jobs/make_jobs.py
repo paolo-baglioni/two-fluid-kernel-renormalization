@@ -48,7 +48,7 @@ def commands(panels, seeds, dataSeed, collapsed):
                     if p["task"] == "two_index":
                         opts["gamma"] = p["gamma"]
                     words = [w for k, v in opts.items() for w in (f"--{k}", str(v))]
-                    words += ["--saveCondensate", "--keepConfigs", "--runsDir",
+                    words += ["--keepConfigs", "--runsDir",
                               os.path.join(REPO, "hmc-runs")]
                     if collapsed:
                         words.append("--collapsed")

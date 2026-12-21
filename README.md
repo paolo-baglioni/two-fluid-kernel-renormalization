@@ -13,6 +13,8 @@ share `data.py`, so the theory and the sampler see exactly the same subsets, nor
 ├── th-code/             theory predictions: infinite width, KR and 2F-KR on the same data → ../th-runs/<name>/
 ├── deepbays/            the version of the deepbays package used by the code (installed from here)
 ├── figures/real-data/   scripts and analysed data that redraw Fig. 1, Fig. 2 and Fig. S1 (no run needed)
+├── figures/teacher/     scripts and analysed data that redraw Fig. 3 and Fig. S2 (no run needed)
+├── fig3-replication/    the runs behind Fig. 3 / Fig. S2: two-index teacher, jobs for Parma, theory code, tests, container
 ├── condensate-env.yml   the conda environment
 └── REPRODUCE.md         the commands that reproduce Fig. 1, Fig. 2 and Fig. S1
 ```
