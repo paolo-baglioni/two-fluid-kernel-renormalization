@@ -1,6 +1,5 @@
 """
-mplstyle_teacher.py -- the look of Fig. 3 and Fig. S2, after the notebook of Fig. 2 (same family as
-../real-data/mplstyle_parma_deepfc.py, which the real-data figures use):
+mplstyle_teacher.py -- the look of Fig. 3 and Fig. S2, after the notebook of Fig. 2:
 boxed black axes, thick theory lines, black Monte Carlo points with capped error bars
 (marker, size and cap size as in the notebook of Fig. 2).
 

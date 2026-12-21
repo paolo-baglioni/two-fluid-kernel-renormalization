@@ -58,4 +58,4 @@ instead of 0.5.1, which has no Python 3.14 wheel on PyPI.  The CUDA 12 libraries
 | `theory/` | independent theory code |
 
 Outside this folder: `figures/teacher/` (scripts that draw Fig. 3 and Fig. S2, with the analysed HMC results and the
-theory results they read), organised like `figures/real-data/`.
+theory results they read).
