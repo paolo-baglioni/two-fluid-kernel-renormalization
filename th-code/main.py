@@ -23,15 +23,14 @@ with different ones.
 
 Model:  f(x) = N1^-1/2 sum_i v_i act(w_i . x / sqrt(N0)),  w_i ~ N(0, 1/l0), v_i ~ N(0, 1/l1), Gaussian likelihood of
 variance T.  Theory: theory_2FKR.py (KR bulk + m condensed units, occupation m* from the sector free energies F(m)),
-after the Letter and the Supplemental Material of 2026-12-01 (fixed data).
+after the manuscript and its Supplemental Material (fixed data).
 The data are loaded by data.py exactly as in hmc-code (same subsets, normalization and labels).
 
 Every run computes three predictions at the same points and saves them in different files: infinite width (iw),
 kernel renormalization (kr) and two-fluid kernel renormalization (2fkr).  --maxM 0 computes iw and kr only (the
 2fkr files then repeat kr; the same command without --maxM 0 later adds the 2F-KR to those points).
 
-Output in ../th-runs/<name>/  (arrays with one column per point, ordered along the x axis; rows as in the kr / iw
-files of deepbays scripts, plus N1 and P):
+Output in ../th-runs/<name>/  (arrays with one column per point, ordered along the x axis):
     parameters.json                         the parameters (= the command line) and the list of the points
     trainLoss-iw.npy,   testLoss-iw.npy     infinite width (NNGP kernel K / l1, i.e. Q = 1; it does not depend on N1):
                                                                               rows [x, mse, bias, variance, N1, P]
@@ -39,10 +38,10 @@ files of deepbays scripts, plus N1 and P):
     orderParams-kr.npy                      KR order parameter:               rows [x, Q_KR, N1, P]
     trainLoss-2fkr.npy, testLoss-2fkr.npy   2F-KR (clipped-curvature closure): rows [x, mse, bias, variance, N1, P]
                                             mse = bias + variance of the Bayesian predictor of the sector m*
-    trainLossBand-2fkr.npy, testLossBand-2fkr.npy   the sectors m* - 1, m*, m* + 1 (the band of Fig. 2 of the Letter):
+    trainLossBand-2fkr.npy, testLossBand-2fkr.npy   the sectors m* - 1, m*, m* + 1:
                                             rows [x, mse(m* - 1), mse(m*), mse(m* + 1), N1, P], nan where there is no sector
     orderParams-2fkr.npy                    rows [x, Q_KR, Q_2FKR (sector m*), m*, N1, P, F(m*), number of sectors]
-    readouts-2fkr.npy                       bulk readouts (SM Eq. S15), in prior standard deviations: rows
+    readouts-2fkr.npy                       bulk readouts, in prior standard deviations: rows
                                             [x, sigma_v KR, sigma_v 2F-KR (sector m*), 1/(1+M) KR, 1/(1+M) 2F-KR, N1, P,
                                              largest and smallest condensed readout |u_a| of the sector m* (nan if m* = 0)]
     sectors-2fkr.json                       for every point: F(m), Q_m, losses, readouts ... of every sector
@@ -53,8 +52,8 @@ the last line of the run, in yellow the results of the point and what needs atte
 in the folder, a search that goes back to a previous sector).  Everything, including every step of the search of
 every sector, is written without colours in the run folder:
     output.txt                              the whole run (appended at every command); also the table of --collect
-    output_N1_<N1>_P_<P>.txt                the same for a command with --point i (the parallel tasks of an sbatch
-                                            script would otherwise write the same file together)
+    output_N1_<N1>_P_<P>.txt                the same for a command with --point i (tasks running in parallel
+                                            would otherwise write the same file together)
     --log NAME                              another name (two runs at work in the same folder at the same time)
 --quiet: only the lines that open and close a point and its results; --verbose: everything on the terminal too;
 --color auto | always | never (auto: colours only when the output is a terminal).
@@ -63,8 +62,8 @@ Starting procedure (printed at the top of the output): the points already in the
 (--fresh recomputes them; a point saved without the infinite-width prediction gets it added, the rest is kept),
 and a point that was interrupted restarts from the last sector it had found
 (points/..._partial.npz), so a run killed by the walltime is completed by submitting the same command again; a
-run can also be extended with new points.  --point i computes only the i-th couple (used by the sbatch scripts to
-run the points in parallel), --collect only rebuilds the arrays from the points found in the folder.
+run can also be extended with new points.  --point i computes only the i-th couple (to run the points
+in parallel), --collect only rebuilds the arrays from the points found in the folder.
 """
 import argparse
 import json
@@ -129,7 +128,7 @@ def build_parser():
     g.add_argument("--nSamples", type=int, default=96, help="samples of the condensed weights (Monte Carlo average of the reward and of the predictor)")
     g.add_argument("--nJoint", type=int, default=3, help="starts of a new unit that are relaxed jointly with the other units (the largest F is kept)")
     g.add_argument("--nParents", type=int, default=2, help="solutions of the sector m - 1 from which the sector m is built (the best one "
-                                                           "and those within 30 nats of it), besides the line of the starts of the paper; "
+                                                           "and those with F within 30 of it); "
                                                            "1: the best one only, less time")
     g.add_argument("--nRandom", type=int, default=2, help="random starts of the annealed search of a new unit")
     g.add_argument("--nDirect", type=int, default=32, help="random starts of a new unit without tilt (the ones that find the "
@@ -231,7 +230,7 @@ def run_name(prm):
 
 
 def points_tag(points, scan):
-    """Short description of the couples of one command, for the names of its sbatch script and of its log:
+    """Short description of the couples of one command, for the names of its job script and of its log:
     'P_500-1000-2000' (NFix), 'N1_250-500' (PFix), 'N1_250-500_P_500-1000' (alphaFix); '' for NPlist (the lists are
     already in the run name).  Several commands on the same line share the run folder but not this tag."""
     N1s, Ps = "-".join(str(n) for n, _ in points), "-".join(str(p) for _, p in points)
@@ -353,9 +352,9 @@ def collect(folder, xaxis):
         LOG.say(" no point in the folder yet", "yellow")
         return []
     for r in pts:
-        # 2F-KR losses = those of the sector m* alone.  The points saved before 2026-12-21 hold in "train" / "test"
-        # the average over the sectors with weights e^F(m), no longer used: here they are replaced (in memory, the
-        # point files are not touched) by the losses of the sector m*, which every point has
+        # 2F-KR losses = those of the sector m* alone.  A point file may hold in "train" / "test" an average over
+        # the sectors: here they are replaced (in memory, the point files are not touched) by the losses of the
+        # sector m*, which every point has
         for c in r.get("closures", {}).values():
             c["train"], c["test"] = list(c["sectors"][c["mStar"]]["train"]), list(c["sectors"][c["mStar"]]["test"])
     pts.sort(key=lambda r: (r[xaxis], r["N1"], r["P"]))
@@ -511,7 +510,7 @@ def result_text(res):
     rows.append(("KR", res["kr"]["test"][0], res["kr"]["train"][0], f"{res['kr']['Q']:.4f}", ""))
     for c, cl in res["closures"].items():
         u = np.round(np.sort(np.abs(cl["sectors"][cl["mStar"]]["readouts"]))[::-1], 1)
-        star = cl["sectors"][cl["mStar"]]                # the losses of the sector m* (also for the points saved before 2026-12-21)
+        star = cl["sectors"][cl["mStar"]]                # the losses of the sector m*
         rows.append((f"2F-KR, m* = {cl['mStar']}", star["test"][0], star["train"][0], f"{cl['Q']:.4f}",
                      f"   F = {np.round(cl['F'], 1)}" + (f"   readouts {u}" if len(u) else "")))
     short = "\n".join([f"   {'':18s} {'test':>9s} {'train':>9s} {'Q':>7s}"]
@@ -561,7 +560,7 @@ def run(prm):
             continue
         diff = {k: (old.get("settings", {}).get(k), prm[k]) for k in SETTINGS if old.get("settings", {}).get(k, prm[k]) != prm[k]}
         if old.get("version") != VERSION:
-            diff["version of theory_2FKR.py"] = (old.get("version", "before 2026-12-01b"), VERSION)
+            diff["version of theory_2FKR.py"] = (old.get("version", "not recorded"), VERSION)
         if diff:
             LOG.say(f" NOTE point {tuple(c)}: kept as found in the folder, where it was computed with "
                     + ", ".join(f"{k} = {v[0]} (now {v[1]})" for k, v in diff.items()) + "; --fresh recomputes it", "yellow")
@@ -655,7 +654,7 @@ def main():
     os.makedirs(os.path.join(folder, "points"), exist_ok=True)
     LOG.set(prm["color"], prm["verbose"], prm["quiet"])
     log = prm["log"] or "output.txt"
-    if prm["point"] is not None:                        # a parallel task of an sbatch script: its own log file
+    if prm["point"] is not None:                        # a task running in parallel: its own log file
         N1, P = prm["points"][prm["point"]]
         log = prm["log"] or f"output_N1_{N1}_P_{P}.txt"
         LOG.prefix = f"[{N1}, {P}] "                    # the tasks write the same terminal / report file

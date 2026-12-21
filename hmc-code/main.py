@@ -2,13 +2,13 @@
 main.py -- NUTS sampling (numpyro) of the posterior of a Bayesian one-hidden-layer network.  Everything is
 given on the command line; main.py creates the run folder ../hmc-runs/<name>/, writes parameters.json there
 and appends the observables to it while it samples.  It prints to stdout only (redirect it with
-"> <folder>/output.txt" in the sbatch script):
+"> <folder>/output.txt"):
 
     python main.py --task mnist --labels 4 9 --P 1000                     # MNIST 4 vs 9, erf, N1 = 1000, T = 0.05
     python main.py --task mnist --labels 0 1 --P 2000 --act relu
     python main.py --task fashion --labels 0 6 --P 1000                   # Fashion-MNIST T-shirt/top vs Shirt
     python main.py --task single_index --N0 40 --N1 500 --P 2000 --act erf       # Gaussian-input erf teacher
-    python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16          # lambda1 = s, T = 0.05 / s (Fig. 3)
+    python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16          # lambda1 = s, T = 0.05 / s
     python main.py --task cifar --labels 0 1 --N0 3072 --P 1000 --act relu --s 1000
     python main.py --task mnist --labels 4 9 --P 4000 --collapsed             # readouts integrated analytically
     python main.py --task mnist --labels 4 9 --P 4000 --saveReadouts          # also save the readouts vbar (Fig. 1c)
@@ -17,7 +17,7 @@ and appends the observables to it while it samples.  It prints to stdout only (r
                                                                               # start from the last weights of a P=6000 run
 
 Model:  f(x) = N1^-1/2 sum_i v_i act(w_i . x / sqrt(N0)),  w_i ~ N(0, 1/l0), v_i ~ N(0, 1/l1), Gaussian likelihood
-of variance T (deeper networks with --L).  Sampler: NUTS (numpyro) on all the weights, as hmc-nn-debug/main.py,
+of variance T (deeper networks with --L).  Sampler: NUTS (numpyro) on all the weights,
 with step size and mass matrix adapted during the warmup.  --collapsed samples the hidden weights only, with
 the readouts integrated out (observables.collapsed_loglik).  Single precision by default (--float64 for double).
 
@@ -41,7 +41,7 @@ Output in ../hmc-runs/<name>/ (NpyAppendArray files, one value per saved sample)
 Starting procedure (printed at the top of the output): if the folder already holds the train / test histories and
 checkpoint.pkl, the run RESTARTS from the last configuration and sampler state and appends to the histories (the
 same trajectories an uninterrupted run would produce; a larger --epochs extends a finished run).  Otherwise it
-STARTS FROM SCRATCH.  --fresh forces a start from scratch.  Relaunching the same sbatch file is therefore all
+STARTS FROM SCRATCH.  --fresh forces a start from scratch.  Giving the same command again is therefore all
 that is needed after the walltime kills a job.
 Initial configuration of a start from scratch: numpyro's default (every weight uniform in (-2, 2)), or, with
 --initFrom <run folder>, the lastConfig.npz of another run with the same network (N0, N1, L, sampler) -- typically
@@ -81,7 +81,7 @@ def build_parser():
     g.add_argument("--l1", type=float, default=1.0, help="lambda_1, prior precision of the readouts")
     g.add_argument("--T", type=float, default=0.05, help="temperature (likelihood variance)")
     g.add_argument("--act", type=str, default="erf", choices=["erf", "relu", "tanh", "linear"])
-    g.add_argument("--s", type=float, default=None, help="scan toward mean field: sets l1 = s and T = T / s")
+    g.add_argument("--s", type=float, default=None, help="sets l1 = s and T = T / s")
     g = p.add_argument_group("data")
     g.add_argument("--task", type=str, default="mnist", choices=["mnist", "fashion", "cifar", "single_index", "linear", "synthetic_1hl"],
                    help="fashion = Fashion-MNIST (0 T-shirt/top, 1 Trouser, 2 Pullover, 3 Dress, 4 Coat, 5 Sandal, 6 Shirt, 7 Sneaker, 8 Bag, 9 Ankle boot)")
@@ -126,7 +126,7 @@ def parameters(argv):
     a = build_parser().parse_args(argv)
     prm = {k: getattr(a, k) for k in PARAMETER_KEYS}
     prm["labels"] = sorted(int(l) for l in a.labels)
-    if a.s is not None:                                   # lambda_1 = s, T = T / s: the scan of Fig. 3
+    if a.s is not None:                                   # lambda_1 = s, T = T / s
         prm["l1"] = float(a.s)
         prm["T"] = a.T / a.s
     if a.task == "single_index" and prm["teacherAct"] is None:

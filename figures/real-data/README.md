@@ -1,7 +1,7 @@
 # Figures on real data
 
 Scripts and data that reproduce the three figures with real data of *Two-Fluid Kernel Renormalization*:
-Fig. 1 and Fig. 2 of the Letter and Fig. S1 of the Supplemental Material. Everything the scripts read is in
+Fig. 1 and Fig. 2 of the manuscript and Fig. S1 of the Supplemental Material. Everything the scripts read is in
 this folder, so no simulation and no theory run is needed.
 
 ```

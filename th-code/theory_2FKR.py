@@ -4,8 +4,7 @@ theory_2FKR.py -- two-fluid kernel renormalization (2F-KR) at fixed data for a B
     f(x) = N1^-1/2 sum_i v_i sigma(w_i . x / sqrt(N0)),   w_i ~ N(0, 1/l0),  v_i ~ N(0, 1/l1),  likelihood variance T,
 
 after "Two-Fluid Kernel Renormalization: Condensation of Hidden Units in Bayesian Neural Networks",
-Letter and Supplemental Material of 2026-12-01 (equations "Eq. (n)" are those of the Letter, "(Sn)" those of the
-Supplemental Material; fixed data only, no data average).  The class follows the interface of
+manuscript and Supplemental Material (fixed data only, no data average).  The class follows the interface of
 deepbays.rkgp.FC_1HL (preprocess / optimize / predict / averageLoss):
 
     gp = FC_1HL_2FKR(N1, T, l0, l1, act)
@@ -15,24 +14,24 @@ deepbays.rkgp.FC_1HL (preprocess / optimize / predict / averageLoss):
     Ypred = gp.predict(Xtest)              # 2F-KR predictor = the sector m*; sector=m, "mStar", "kr",
                                            # or "iw": the infinite-width (NNGP) predictor, Q = 1 (also before optimize)
     mse, bias, var = gp.averageLoss(Ytest)
-    gp.readout_spectrum()                  # readouts of the two fluids: condensed |u_a| and bulk sigma_v (S15)
+    gp.readout_spectrum()                  # readouts of the two fluids: condensed |u_a| and bulk sigma_v
 
 The theory
 ----------
-Z = sum_m binom(N1, m) Z_m (Eq. 1, S6): m condensed units treated exactly, N1 - m normal units treated with KR.
+Z = sum_m binom(N1, m) Z_m: m condensed units treated exactly, N1 - m normal units treated with KR.
 With A(Q) = T 1 + Q K / l1 (diagonal in the eigenbasis of K, D_i = T + Q k_i / l1):
 
-  KR        S_KR(Q) = Q - log Q + [log det A + y^T A^-1 y] / N1                                             (Eq. 2)
+  KR        S_KR(Q) = Q - log Q + [log det A + y^T A^-1 y] / N1
   bulk      log gamma_n(Q) - 1/2 [log det A + y^T A^-1 y],  n = N1 - m normal units,
-            log gamma_n(Q) = log c_n + n/2 log Q - N1 Q / 2,   c_n = (N1/2)^(n/2) / Gamma(n/2)             (S7), (S9)
+            log gamma_n(Q) = log c_n + n/2 log Q - N1 Q / 2,   c_n = (N1/2)^(n/2) / Gamma(n/2)
             i.e. Z_m ~ c_m int dQ e^{-N1/2 S_KR^(N1-m)(Q)} Z_m(Q) with S_KR^(N1-m) = S_KR + (m/N1) log Q.  The factor 1/Q
-            of the Gamma density (S7) is O(1/N1) in S_KR and is dropped, as in Eq. (2), (3) and (S11).
-  reward    R_m(W; Q) = 1/2 b^T (1 + M)^-1 b - 1/2 log det(1 + M),                                     (Eq. 3), (S8)
+            of the Gamma density is O(1/N1) in S_KR and is dropped, as in the manuscript.
+  reward    R_m(W; Q) = 1/2 b^T (1 + M)^-1 b - 1/2 log det(1 + M),
             b_c = phi_c^T A^-1 y / sqrt(l1 N1),  M_cd = phi_c^T A^-1 phi_d / (l1 N1),  phi_c = sigma(X w_c / sqrt(N0))
-  sector    E_m(Q) = bulk(Q; N1 - m) + log Z_m(Q),   Z_m = int prod_c dmu0(w_c) e^{R_m}                      (S10)
-  F(m)      = log(number of assignments) + E_m(Q_m) - E_0(Q_0),   m* = argmax_m F(m),  pi_m ~ e^F(m)         (S12)
+  sector    E_m(Q) = bulk(Q; N1 - m) + log Z_m(Q),   Z_m = int prod_c dmu0(w_c) e^{R_m}
+  F(m)      = log(number of assignments) + E_m(Q_m) - E_0(Q_0),   m* = argmax_m F(m),  pi_m ~ e^F(m)
   bulk readouts of the sector m:  vbar_i sqrt(l1) ~ N(0, sigma_v^2),  sigma_v^2 = Q_m - 1/(1 + M),
-            M = tr(A^-1 K) / (l1 N1) at Q_m;  thermal variance 1/(1 + M)                               (S15)
+            M = tr(A^-1 K) / (l1 N1) at Q_m;  thermal variance 1/(1 + M)
 
 Algorithm ("The closure and its algorithm" of the Supplemental Material)
   1. KR: Q_0 minimises S_KR(Q); F(0) = 0.
@@ -51,13 +50,13 @@ Algorithm ("The closure and its algorithm" of the Supplemental Material)
          restarts then climb inside that group.  With erf these starts relax to the prior at once.
      The nJoint best distinct candidates are relaxed jointly with all the units, together with the nJoint best
      ones among the starts of the paper.  The sector m is built in this way from the best solution of the sector
-     m - 1 and from the next ones within 30 nats of its F (nParents = 2 in all): the best solution with m units is
+     m - 1 and from the next ones with F within 30 of the best one (nParents = 2 in all): the best solution with m units is
      not always the best one with m - 1 units plus a new one.  In addition the line of the paper (the solutions
      obtained from KR with the starts of the paper only, sector after sector) is always continued, so that every
      sector is at least as good as with the search of the paper.
      Backward moves: a joint relaxation in which some units return to the prior, or the solution of a sector
      without one of its units, gives a solution with fewer units.  If its F is larger than the one of its own
-     sector (by backTol = 5 nats) that sector is replaced and the search goes back to it.  Needed when the
+     sector (by more than backTol = 5) that sector is replaced and the search goes back to it.  Needed when the
      dominant m-unit solution is separated by a barrier from the one the starts reach: on Fashion-MNIST 5 vs 9
      a single saturated unit that classifies the training set (|w|^2 ~ N0) is reached only through the search
      of a second unit next to a weaker one, which then returns to the prior.
@@ -67,17 +66,17 @@ Algorithm ("The closure and its algorithm" of the Supplemental Material)
      stationary points of relu (|u| ~ 0.2) are counted as condensed units and collect log N1 each.
      The search stops at the first sector without a condensed solution.
   3. Fluctuations: independent Gaussians q_a = N(wbar_a, Sigma_a), log Z_m >= L_m = <R_m>_q - sum_a KL(q_a || mu0)
-     (S17), Sigma_a^-1 = l0 1 + X^T Lambda_a X / N0 (S19), with the clipped-curvature closure of the paper (S21, no
+     with Sigma_a^-1 = l0 1 + X^T Lambda_a X / N0 and the clipped-curvature closure of the paper (no
      free parameter):  wbar_a = w0_a,  Lambda_a = u_a^2 S_a A^-1 S_a / (l1 N1) + diag[ -c_N u_a sigma''(h_a) r ]_+ ,
      S_a = diag sigma'(h_a), r = A^-1 (y - f*), c_N = 1/sqrt(l1 N1), u = (1 + M)^-1 b.
      <R_m>_q is a Monte Carlo average over nSamples joint samples (common random numbers, antithetic pairs).
-  4. Bulk: at fixed q, Q_m maximises bulk(Q; N1 - m) + L_m(Q)  (per-sector saddle, S11).
+  4. Bulk: at fixed q, Q_m maximises bulk(Q; N1 - m) + L_m(Q)  (per-sector saddle).
   5. Occupation: F(m) with log Z_m -> L_m; assignments N1! / [(N1 - m)! prod_c k_c!] (k_c units in the same basin:
      features with |cos| > 0.9), times 2^m for an odd activation.  Steps 3-4 are evaluated on every solution of
      step 2 and the one with the largest F (the best variational bound) is the sector; m* = argmax_m F(m).
-  Predictor (S13): GP with the two-fluid kernel K_R = Q_m K / l1 + sum_c phi_c phi_c^T / (l1 N1), averaged over the
+  Predictor: GP with the two-fluid kernel K_R = Q_m K / l1 + sum_c phi_c phi_c^T / (l1 N1), averaged over the
   samples of q:  <eps> = (y0 - <Gamma>)^2 + <sigma^2> + Var(Gamma)   (bias + variance); losses of the theory =
-  those of the sector m* alone (no average over the sectors); the sectors m* +- 1 give the band of Fig. 2.
+  those of the sector m* alone (no average over the sectors).
 
 Everything is computed on the given dataset in the eigenbasis of K.  Cost: one P x P eigendecomposition, then
 O(P^2 m) per evaluation of R_m.  Double precision throughout.
@@ -94,11 +93,8 @@ from scipy.special import gammaln
 import kernels
 
 DT = torch.float64
-VERSION = "2026-12-01c"          # saved with every point by main.py.  c = backward moves (a solution with fewer units
-                                 # found while working on a sector replaces the one of its sector).  b = sector normalisation c_m, random direct starts
-                                 # and restarts of the new unit, two parent solutions per sector + the line of the
-                                 # starts of the paper, early stop of the stalled relaxations of relu, bulk readouts
-CLOSURE = "clip"                 # key of the closure in the sector dicts and in the saved points: the clipped-curvature closure (S21)
+VERSION = "2026-12-01c"          # identifier of the search algorithm, saved with every point by main.py
+CLOSURE = "clip"                 # key of the closure in the sector dicts and in the saved points: the clipped-curvature closure
 
 
 class _Stalled(Exception):
@@ -121,7 +117,7 @@ class FC_1HL_2FKR():
                  nSamples: int = 96,        # joint samples of q for <R_m>_q and for the predictor (even: antithetic)
                  nJoint: int = 3,           # candidates of the new unit relaxed jointly with the others (best F is kept)
                  nParents: int = 2,         # solutions of the sector m - 1 from which the sector m is built: the best one
-                 parentWindow: float = 30., # and the others within parentWindow nats of its F (the best solution with
+                 parentWindow: float = 30., # and the others with F within parentWindow of it (the best solution with
                                             # m units is not always the best one with m - 1 units plus one)
                  nRandom: int = 2,          # random (prior) starts of the annealed search of the new unit
                  nDirect: int = 32,         # random (prior) starts of the new unit without tilt (the ones that matter for
@@ -136,13 +132,13 @@ class FC_1HL_2FKR():
                  cosCopy: float = 0.9,             # units with feature |cos| above this are copies in one basin
                  backward: bool = True,     # backward moves: a solution with fewer units found while working on a sector
                  backTol: float = 5.0,      # (units that return to the prior, or one unit removed) replaces the solution
-                 maxBack: int = 20,         # of its own sector when its F is larger by backTol nats; at most maxBack times.
-                                            # 5 nats: above the Monte Carlo error of F (1-3 nats with 96 samples) and above
+                 maxBack: int = 20,         # of its own sector when its F is larger by backTol; at most maxBack times.
+                                            # 5: above the Monte Carlo error of F (1-3 with 96 samples) and above
                                             # the spread of the nearly degenerate maxima (about 1 nat on MNIST 4 vs 9)
                  maxIter: int = 500,        # L-BFGS iterations of a joint relaxation
                  screenIter: int = 80,
                  stallWindow: int = 30, stallTol: float = 1e-3,   # relu: a relaxation stops when it gains less than
-                                                                  # stallTol nats in stallWindow iterations (kinks)
+                                                                  # stallTol in stallWindow iterations (kinks)
                  seed: int = 0,
                  verbose: bool = True):
         self.N1, self.l0, self.l1, self.T = int(N1), float(l0), float(l1), float(T)
@@ -150,7 +146,7 @@ class FC_1HL_2FKR():
         self.kernel = kernels.get_kernel(act)
         self.sigma, self.dsigma, self.d2sigma, self.odd = kernels.get_activation(act)
         self.kinked = act == "relu"                      # piecewise-smooth objective: relaxations stop when they stall
-        self.closure = CLOSURE                           # the clipped-curvature closure of the paper (S21)
+        self.closure = CLOSURE                           # the clipped-curvature closure of the paper
         self.maxM, self.patience = int(maxM), int(patience)
         self.S = int(nSamples) + int(nSamples) % 2
         self.nJoint, self.nRandom, self.nDirect = int(nJoint), int(nRandom), int(nDirect)
@@ -244,12 +240,12 @@ class FC_1HL_2FKR():
                 + (1 / self.N1) * np.sum(self.yT ** 2 / A_diag))
 
     def logc(self, n):
-        """log of the normalisation c_n = (N1/2)^(n/2) / Gamma(n/2) of the Gamma density gamma_n of (S7): it depends
-        on the sector through n = N1 - m (S9).  log c_{N1-m} - log c_{N1} ~ -m (m + 2) / (4 N1)."""
+        """log of the normalisation c_n = (N1/2)^(n/2) / Gamma(n/2) of the Gamma density gamma_n: it depends
+        on the sector through n = N1 - m.  log c_{N1-m} - log c_{N1} ~ -m (m + 2) / (4 N1)."""
         return 0.5 * n * math.log(0.5 * self.N1) - float(gammaln(0.5 * n))
 
     def bulk(self, Q, n):
-        """log gamma_n(Q) - 1/2 [log det A + y^T A^-1 y] with log gamma_n(Q) = log c_n + n/2 log Q - N1 Q / 2  (S7)-(S10).
+        """log gamma_n(Q) - 1/2 [log det A + y^T A^-1 y] with log gamma_n(Q) = log c_n + n/2 log Q - N1 Q / 2.
         bulk(Q, N1) = log c_N1 - (N1/2) S_KR(Q)."""
         A_diag = self.T + (Q / self.l1) * self.eigvalK
         return (self.logc(n) + 0.5 * n * math.log(Q) - 0.5 * self.N1 * Q
@@ -261,12 +257,12 @@ class FC_1HL_2FKR():
         return self.logc(n) + 0.5 * n * logQ - 0.5 * self.N1 * Q - 0.5 * (torch.log(D).sum() + (self.y_t ** 2 / D).sum()), D
 
     def _dS_KR(self, Q):
-        """dS_KR/dQ = 1 - 1/Q + M - s^2  (zero at the KR saddle: 1/Q = 1 + M - s^2, the identity below S14)."""
+        """dS_KR/dQ = 1 - 1/Q + M - s^2  (zero at the KR saddle: 1/Q = 1 + M - s^2, the KR saddle-point identity)."""
         r = self.bulk_readouts(Q)
         return 1.0 - 1.0 / Q + r["M"] - r["s2"]
 
     def bulk_readouts(self, Q):
-        """Readouts of a bulk unit at bulk renormalisation Q (S15), in units of the prior standard deviation:
+        """Readouts of a bulk unit at bulk renormalisation Q, in units of the prior standard deviation:
         conditional means vbar_i sqrt(l1) ~ N(0, sigma_v^2) across the units, sigma_v^2 = Q - 1/(1 + M), thermal
         variance 1/(1 + M), with M = tr(A^-1 K) / (l1 N1) and s^2 = y^T A^-1 K A^-1 y / (l1 N1).  Their sum is Q."""
         D = self.T + (Q / self.l1) * self.eigvalK
@@ -293,7 +289,7 @@ class FC_1HL_2FKR():
         return Q
 
     def _solve_Q(self, cond, n, Qinit):
-        """Per-sector saddle (S11): maximise bulk(Q; n) + cond(Q) over Q (cond = L_m at fixed q)."""
+        """Per-sector saddle: maximise bulk(Q; n) + cond(Q) over Q (cond = L_m at fixed q)."""
         f = lambda lq: -(self.bulk(math.exp(lq), n) + cond(math.exp(lq)))
         lq0 = math.log(Qinit)
         res = minimize_scalar(f, bounds=(lq0 - 6.0, lq0 + 6.0), method="bounded", options=dict(xatol=1e-10))
@@ -311,7 +307,7 @@ class FC_1HL_2FKR():
         return (self.Ud_t @ phi) * self.cN
 
     def _Rm(self, CS, D):
-        """R_m of Eq. (3) / (S8) for a batch of configurations: CS (S, P, m) rotated columns -> R (S,), b, M, u, chol."""
+        """R_m for a batch of configurations: CS (S, P, m) rotated columns -> R (S,), b, M, u, chol."""
         b = torch.einsum("spm,p->sm", CS, self.y_t / D)
         M = CS.transpose(1, 2) @ (CS / D[None, :, None])
         L = torch.linalg.cholesky(torch.eye(M.shape[-1], dtype=DT) + M)
@@ -329,7 +325,7 @@ class FC_1HL_2FKR():
     # --------------------------------------------------------------------------------------------------------
     def _maximize(self, fun, x0, maxiter):
         """L-BFGS-B on a torch objective.  With relu it also stops when the best value has gained less than stallTol
-        nats in the last stallWindow iterations: the objective is piecewise smooth and L-BFGS creeps along the
+        in the last stallWindow iterations: the objective is piecewise smooth and L-BFGS creeps along the
         kinks for hundreds of iterations without ever meeting the gradient tolerance."""
         best = [-np.inf, None]
         hist = []
@@ -370,7 +366,7 @@ class FC_1HL_2FKR():
         for _ in range(3):                               # restarts with a fresh L-BFGS memory (relu: kinks)
             x2, J2 = self._maximize(fun, x, self.maxIter)
             gain, x, J = J2 - J, x2, J2
-            if gain < 1e-2:                              # nats
+            if gain < 1e-2:
                 break
         return x[:-1].reshape(m, self.N0).copy(), float(math.exp(x[-1])), float(J)
 
@@ -534,7 +530,7 @@ class FC_1HL_2FKR():
         return dict(D=D, H=H, C0=C0, R=R.item(), b=b[0], M=M[0], u=u[0], r=r)
 
     def _closure_clip(self, W0, Q0, st):
-        """Clipped-curvature closure (S21): wbar_a = w0_a, Lambda_a = u_a^2 S A^-1 S / (l1 N1) + diag[-c_N u_a sigma'' r]_+."""
+        """Clipped-curvature closure: wbar_a = w0_a, Lambda_a = u_a^2 S A^-1 S / (l1 N1) + diag[-c_N u_a sigma'' r]_+."""
         m = W0.shape[0]
         Ws, KL, info = np.empty((m, self.S, self.N0)), 0.0, []
         for a in range(m):
@@ -546,7 +542,7 @@ class FC_1HL_2FKR():
                 curv = torch.clamp(-self.cN * ua * self.d2sigma(h) * st["r"], min=0.0)
                 Pi = (ua * ua * self.cN ** 2 / self.N0) * (B.T @ (B / st["D"][:, None])) \
                     + (self.X_t.T @ (curv[:, None] * self.X_t)) / self.N0
-                Pi = (0.5 * (Pi + Pi.T)).numpy() + self.l0 * np.eye(self.N0)    # Sigma_a^-1 (S19)
+                Pi = (0.5 * (Pi + Pi.T)).numpy() + self.l0 * np.eye(self.N0)    # Sigma_a^-1
             Lc = np.linalg.cholesky(Pi)
             Linv = sla.solve_triangular(Lc, np.eye(self.N0), lower=True)
             trSigma = float((Linv ** 2).sum())
@@ -568,7 +564,7 @@ class FC_1HL_2FKR():
             return phi.reshape(-1, m, S).permute(2, 0, 1).contiguous()
 
     def _log_assignments(self, C0):
-        """log of the number of assignments of m units to basins (step 5 of the algorithm: it replaces the binomial of S12)."""
+        """log of the number of assignments of m units to basins (step 5 of the algorithm: it replaces the binomial)."""
         m = C0.shape[1]
         nrm = C0 / C0.norm(dim=0, keepdim=True)
         cos = (nrm.T @ nrm).abs().numpy()
@@ -585,7 +581,7 @@ class FC_1HL_2FKR():
         return float(lc), [int(s) for s in sizes]
 
     # --------------------------------------------------------------------------------------------------------
-    # predictor of one sector (S13) from the samples of q
+    # predictor of one sector from the samples of q
     # --------------------------------------------------------------------------------------------------------
     def _predict(self, Q, CS, Ws, which):
         """Posterior mean and variance of f on the training set (which='train') or on the registered test set
@@ -655,7 +651,7 @@ class FC_1HL_2FKR():
                      sector; a single dict is accepted): their search (step 2) is skipped, the closure is
                      evaluated again, the loop continues.
         The sector m is built from the best nParents solutions of the sector m - 1 (those within parentWindow
-        nats of the best F): each gives its own candidates, and the largest F among all of them is the sector.
+        of the best F): each gives its own candidates, and the largest F among all of them is the sector.
         The line of the paper (from KR with the starts of the paper only, sector after sector: the search of the
         first version of this code) is always continued, with those starts, also when its solution is not among
         the best ones: the result of a sector is then at least the one of the search of the paper."""
@@ -838,12 +834,12 @@ class FC_1HL_2FKR():
         self.pi = w / w.sum()                                                   # pi_m ~ e^F(m): diagnostic only
 
     # --------------------------------------------------------------------------------------------------------
-    # readouts of the two fluids (Fig. 1c of the Letter)
+    # readouts of the two fluids
     # --------------------------------------------------------------------------------------------------------
     def readout_spectrum(self, sector="mStar", ranks=None):
         """Sorted conditional readout means |vbar_i| sqrt(l1) of the sector (default m*; 'kr' or 0: KR), in units of the
         prior standard deviation: the m condensed units, |u_a| averaged over q, then the N1 - m bulk units as the
-        order statistics of N(0, sigma_v^2), |vbar|_(i) = sigma_v Phi^-1(1 - (i - 1/2) / (2 (N1 - m)))  (S15).
+        order statistics of N(0, sigma_v^2), |vbar|_(i) = sigma_v Phi^-1(1 - (i - 1/2) / (2 (N1 - m))).
         Returns dict(m, Q, sigma_v, thermal, condensed (m,), bulk (N1 - m,) or the bulk ranks asked, rank (same shape))."""
         from scipy.stats import norm
         m = int({"mStar": self.mStar, "kr": 0}.get(sector, sector))

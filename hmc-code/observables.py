@@ -8,7 +8,7 @@ under the posterior (Gaussian likelihood of variance T, prior N(0, 1/l1)):
 
 For P < N1 the same quantities are computed in the P x P form, Cov = (1/l1) [1 - Phi^T (l1 T 1 + Phi Phi^T)^-1 Phi].
 From them:
-    condensed units : the gap criterion of the Letter (SM Sec. S1): sort z_i = |vbar_i| sqrt(l1) in decreasing
+    condensed units : the gap criterion of the manuscript (SM Sec. S1): sort z_i = |vbar_i| sqrt(l1) in decreasing
                       order and compute the ratios z_(j) / z_(j+1) for j = 1 ... kmax (default 20).  If the largest
                       of them is >= rstar (default 1.55, ~ the 99.9% quantile for a Gaussian bulk of N1 = 1000 units,
                       whatever its scale), the j units above it are condensed; otherwise none,
@@ -103,7 +103,7 @@ def gap_condensed(z, rstar=1.55, kmax=20):
     """Boolean mask of the condensed units (SM Sec. S1): z sorted in decreasing order, ratios z_(j) / z_(j+1) for
     j = 1 ... kmax (only the largest readouts: deep in the bulk z is close to 0 and the ratio of two neighbours can be
     large by chance).  If the largest ratio is >= rstar the j units above it are condensed, otherwise none.  For a
-    Gaussian bulk of N = 1000 units the largest of the 20 ratios has 99.9% quantile ~1.57, whatever its scale."""
+    Gaussian bulk of N = 1000 units the largest of the 20 ratios has 99.9% quantile ~1.55, whatever its scale."""
     N = z.shape[0]
     K = min(kmax, N - 1)
     order = jnp.argsort(-z)                         # indices, largest z first

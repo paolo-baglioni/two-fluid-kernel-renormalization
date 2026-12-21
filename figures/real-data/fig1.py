@@ -1,4 +1,4 @@
-"""Fig. 1 of the Letter (two-fluid picture) with our own data: MNIST 4 vs 9, erf, N = 1000, T = 0.05, l0 = l1 = 1.
+"""Fig. 1 of the manuscript (two-fluid picture) with our own data: MNIST 4 vs 9, erf, N = 1000, T = 0.05, l0 = l1 = 1.
 (a) sketch of the two-fluid picture; (b) bulk renormalization Q: KR, 2F-KR and HMC;
 (c) sorted readout means |vbar_i| sqrt(l1) of HMC (median over samples at each rank) against the 2F-KR condensed
 readouts, the 2F-KR bulk and the KR bulk.  Same colours and line styles as fig2.py, single-column width."""
