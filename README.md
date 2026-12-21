@@ -24,7 +24,7 @@ Clone the repository, create the conda environment and install the `deepbays` pa
 ```
 git clone https://github.com/paolo-baglioni/two-fluid-kernel-renormalization.git
 cd two-fluid-kernel-renormalization
-conda env create -f condensate-env.yml       # Python 3.13, numpy, scipy, matplotlib, jax, numpyro, torch, torchvision, jupyter
+conda env create -f condensate-env.yml       # Python 3.13, numpy, scipy, matplotlib, jax, numpyro, torch, torchvision
 conda activate condensate-env
 pip install -e ./deepbays                    # the deepbays version shipped here, not the one on PyPI
 ```
@@ -47,8 +47,6 @@ train loss, the test loss, the bulk renormalization `Qbulk` and the number of co
 - `observables.py` — readout posterior given the hidden weights (`v̄`, `Cov`): condensed units, `Qbulk`, exact
   conditional losses, collapsed likelihood.
 - `BNNclass.py`, `functions.py` — network definition and helpers; the environment is `condensate-env.yml` at the top of the repository.
-- `jobSetup.ipynb` — writes the SLURM scripts of `sbatch/` (GPU partition), one per run, plus `submit_all.bash`.
-- `sbatch/` — the generated scripts, one per run (name = run name); `report/` — where SLURM writes the job reports.
 
 **Condensed units** (SM Sec. S1, `observables.gap_condensed`). Given the hidden weights, the conditional readout
 means `v̄_i` are computed exactly. In every sample the values `z_i = |v̄_i| √l1` are sorted in decreasing order and
@@ -87,7 +85,6 @@ The bulk readouts of the sector `m*` are Gaussian across units with `σ_v² = Q_
   `predict` / `averageLoss`, plus `readout_spectrum`).
 - `kernels.py` — NNGP kernels (erf, relu) and activations with their derivatives.
 - `data.py` — identical to `hmc-code/data.py`.
-- `jobSetup.ipynb` — writes the SLURM scripts of `sbatch/` (CPU partition, one task per couple); `report/` — job reports.
 - `tests/` — `test_components.py` (every formula against dense / Monte Carlo / grid references),
   `test_main.py` (command line, naming, output files, restart), `run_point.py` (one point, verbose),
   `paper_tables.py` (one point of Tables S1–S2 of the paper), `README-validation.md` (results against HMC

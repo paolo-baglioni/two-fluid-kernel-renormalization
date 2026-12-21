@@ -9,8 +9,6 @@ the bulk renormalization `Q` and the number of condensed units (gap criterion, S
 
 ## Files
 - `main.py` — the run (`python main.py -h` lists the options).
-- `jobSetup.ipynb` — writes the SLURM scripts `sbatch/<name>.bash` for a list of command lines; each script
-  just runs `python3 main.py <options>`.
 - `data.py` — MNIST / Fashion-MNIST / CIFAR two-class tasks (same subset and normalization as deepbays, labels ±1;
   Fashion-MNIST classes: 0 T-shirt/top, 1 Trouser, 2 Pullover, 3 Dress, 4 Coat, 5 Sandal, 6 Shirt, 7 Sneaker, 8 Bag, 9 Ankle boot),
   single-index teacher `y = g(w*·x/√N0)` with Gaussian inputs (`--task single_index --teacherAct erf|relu`).

@@ -20,7 +20,7 @@ HMC = os.path.join(os.path.dirname(REPO), "hmc-code")
 sys.path[:0] = [REPO, HMC]
 import run  # noqa: E402  (the HMC entry point: single source of the run names)
 
-# Parma cluster settings (from the sampler's jobSetup.ipynb)
+# Parma cluster settings
 SLURM = dict(partition="gpu_fisstat", qos="gpu_fisstat", gres="gpu:l40s_fisstat:1", mem="35G", time="0-24:00:00")
 SLURM_CPU = {"partition": "cpu", "qos": "cpu", "cpus-per-task": 8, "mem": "16G", "time": "1-00:00:00"}
 

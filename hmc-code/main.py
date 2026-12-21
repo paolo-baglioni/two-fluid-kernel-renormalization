@@ -2,7 +2,7 @@
 main.py -- NUTS sampling (numpyro) of the posterior of a Bayesian one-hidden-layer network.  Everything is
 given on the command line; main.py creates the run folder ../hmc-runs/<name>/, writes parameters.json there
 and appends the observables to it while it samples.  It prints to stdout only (redirect it with
-"> <folder>/output.txt" in the sbatch script, as jobSetup.ipynb does):
+"> <folder>/output.txt" in the sbatch script):
 
     python main.py --task mnist --labels 4 9 --P 1000                     # MNIST 4 vs 9, erf, N1 = 1000, T = 0.05
     python main.py --task mnist --labels 0 1 --P 2000 --act relu
@@ -49,7 +49,6 @@ the same task at a smaller P, whose weights are already close to the large-P pos
 mass matrix) then runs as usual from there, on the data of this run.  The run name gets "_init_P_<P of that run>",
 so the run does not land in (and resume) the folder of a run started from the default.  On a restart --initFrom
 is ignored: the chain continues from its own checkpoint.
-Jobs for the cluster (sbatch files that call this command line) are created by jobSetup.ipynb.
 """
 import argparse
 import json
@@ -164,8 +163,8 @@ def run_name(prm):
 
 
 def init_source_P(initFrom):
-    """P of the run --initFrom points to, read from its folder name (no file access: jobSetup.ipynb builds the
-    names on a machine where the cluster folders do not exist)."""
+    """P of the run --initFrom points to, read from its folder name (no file access: the run names can be built
+    on a machine where the cluster folders do not exist)."""
     import re
     m = re.search(r"_P_(\d+)_", os.path.basename(os.path.normpath(initFrom)))
     if m is None:

@@ -9,7 +9,6 @@ channels:
   - conda-forge
 dependencies:
   - python=3.13
-  - jupyter=1.1.1          # only to run the jobSetup.ipynb notebooks
   - pip
   - pip:                   # numpy / scipy from pip too: the conda-forge builds load a second OpenMP runtime next to torch's
       - numpy==2.3.5

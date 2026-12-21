@@ -17,7 +17,6 @@ them in different files: infinite width (`iw`), kernel renormalization (`kr`) an
   (`preprocess` / `optimize` / `predict` / `averageLoss`, plus `readout_spectrum`). One hidden layer only.
 - `kernels.py` — NNGP kernels (erf, relu; deepbays conventions) and activations with their derivatives.
 - `data.py` — identical to `hmc-code/data.py`: same subsets, normalization and ±1 labels as the HMC runs.
-- `jobSetup.ipynb` — writes the SLURM scripts `sbatch/<name>.bash` for the CPU partition.
 - `tests/` — `test_components.py` (every formula against dense / Monte Carlo / grid references),
   `test_main.py` (the command line, the naming and the output files), `run_point.py` (one point, verbose),
   `paper_tables.py` (one MNIST point of Tables S1–S2 of the paper on the paper's own subsets, which are not those
@@ -139,16 +138,15 @@ respected), always (e.g. through `less -R`), never. The files never contain colo
 function `gp.report(msg, kind)` receives the messages instead (`kind`: `detail`, `info`, `summary`, `important`).
 
 ## Cluster (CPU partition)
-`jobSetup.ipynb`: cluster settings, the defaults of `main.py`, the list of jobs (`command(N1=[...], P=[...])`),
-then one script per job, `sbatch/<name>__<couples of the job>.bash`, and `sbatch/submit_all.bash`. Following the
-CPU prototype, a script asks for one task per couple and runs them in parallel with
-`srun ... python3 main.py <options> --point $i &`, then `wait` and a final `--collect`. The scripts redirect
-nothing: every task writes its log `<folder>/output_N1_<N1>_P_<P>.txt`, and the SLURM report `report/<job>.o<id>`
-gets the few terminal lines of all the tasks (without colours) and any error message. `PFix` runs (and `parallelPoints = False`) use a single task, because the couples with the
+The couples of a run can be computed in parallel, one task per couple: a job script runs
+`srun ... python3 main.py <options> --point $i &` for every `i`, then `wait` and a final
+`python3 main.py <options> --collect`. Nothing needs to be redirected: every task writes its log
+`<folder>/output_N1_<N1>_P_<P>.txt`, and the SLURM report gets the few terminal lines of all the tasks (without
+colours) and any error message. `PFix` runs are better run as a single task, because the couples with the
 same `P` share the kernel and its eigendecomposition. Threads of a task = `--cpus-per-task`.
-Jobs on the same line share the run folder (their points accumulate) but have different scripts and logs.
+Jobs on the same command line share the run folder (their points accumulate).
 If the tasks of a job run one after the other instead of together (recent SLURM versions; the report file
-says "Job step creation temporarily disabled"), set `srunOptions = "--exact"` in the notebook.
+says "Job step creation temporarily disabled"), add `--exact` to the `srun` options.
 
 Memory of a point: about `4 · 8 · P²` bytes at the peak (0.5 GB at `P = 4000`, 5 GB at the full MNIST pairs).
 Time on one core with erf: half a minute at `P = 1000`, a minute at `P = 2000`, about ten minutes at `P = 4000`;

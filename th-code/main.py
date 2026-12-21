@@ -65,7 +65,6 @@ and a point that was interrupted restarts from the last sector it had found
 (points/..._partial.npz), so a run killed by the walltime is completed by submitting the same command again; a
 run can also be extended with new points.  --point i computes only the i-th couple (used by the sbatch scripts to
 run the points in parallel), --collect only rebuilds the arrays from the points found in the folder.
-Jobs for the cluster (CPU partition) are created by jobSetup.ipynb.
 """
 import argparse
 import json
