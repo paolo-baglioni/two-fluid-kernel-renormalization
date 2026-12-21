@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-plot_paper_figs.py -- Figure 3 split in two (draft).
+plot_paper_figs.py -- Figure 3 of the main text and Figure S2 of the supplement.
     python analysis/plot_paper_figs.py
-      -> figures/fig_main.{pdf,png}      (a) ReLU, (b) two-index gamma = 0.5, (c) Monte Carlo histories
-      -> figures/fig_appendix.{pdf,png}  (a) erf, (b) two-index gamma = 1, (c) condensed unit (erf)
+      -> figures/fig_main.{pdf,png}      one column: (a) ReLU, (b) two-index gamma = 0.5
+      -> figures/fig_appendix.{pdf,png}  one row: (a) erf, (b) two-index gamma = 1,
+                                         (c) the gamma = 0.5 panel of the main text cut in alpha, (d) its histories
 Histories are means over consecutive blocks of 100 epochs, warmup excluded.
 """
 import os
@@ -12,17 +13,16 @@ import matplotlib.pyplot as plt          # plot_fig3 has already selected the Ag
 import numpy as np
 from matplotlib.lines import Line2D
 
-from plot_fig3 import COLOR, INK, MUTED, REPO, branch, hmc_points, load, losses
+import parma_style
+import plot_fig3
+from parma_style import COLORS, FS, INK, LW, hmc_points
+from plot_fig3 import MUTED, REPO, branch, load, losses
 
+plot_fig3.COLOR.update(COLORS)          # losses() takes its colours from there
 th, hmc = load()
-FS = 7
-WIDTH = 7.0          # inches, to fit an A4 page
-plt.rcParams.update({"font.size": FS, "axes.titlesize": FS, "axes.labelsize": FS, "xtick.labelsize": FS,
-                     "ytick.labelsize": FS, "axes.spines.top": False, "axes.spines.right": False,
-                     "axes.edgecolor": MUTED, "axes.labelcolor": INK, "text.color": INK,
-                     "xtick.color": MUTED, "ytick.color": MUTED, "legend.frameon": False, "legend.fontsize": FS, "legend.handlelength": 1.6, "legend.handletextpad": 0.5,
-                     "legend.labelspacing": 0.3, "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
-                     "xtick.major.size": 2.5, "ytick.major.size": 2.5, "pdf.fonttype": 42})
+COLUMN = 3.375       # inches, one PRL column (main figure)
+WIDTH = 7.0          # inches, full page (supplement)
+parma_style.use()
 SHORT = {"m0": "KR", "m1": "1 unit", "m2": "2 units"}
 
 
@@ -36,21 +36,25 @@ def stable(key, label, alpha):
     return phi[label] >= max(phi.values()) - 1e-9
 
 
-def shared_legend(fig, axes):
-    """Colours = number of condensed units; line styles = stability; markers = HMC.  Two rows."""
+def shared_legend(fig, axes, loc="outside upper center", by_kind=False, **style):
+    """Colours = number of condensed units; line styles = stability; markers = HMC.
+    Two rows of four; with by_kind, three columns (colours, line styles, markers) for a narrow figure."""
     markers = {}
     for ax in axes:
         markers.update({label: handle for handle, label in zip(*ax.get_legend_handles_labels()) if "HMC" in label})
         if ax.get_legend():
             ax.get_legend().remove()
     line = lambda colour, style, width: Line2D([], [], color=colour, ls=style, lw=width)
-    columns = [(("no condensate (KR)", line(COLOR["m0"], "-", 1.5)), ("solid: stable", line(INK, "-", 1.5))),
-               (("one condensed unit", line(COLOR["m1"], "-", 1.5)), ("dashed: metastable", line(INK, "--", 0.9))),
-               (("two condensed units", line(COLOR["m2"], "-", 1.5)), ("dotted: transition", line(MUTED, ":", 0.9))),
-               (("HMC, N0 = 250", markers["HMC, N0 = 250"]), ("HMC, N0 = 500", markers["HMC, N0 = 500"]))]
+    columns = [(("no condensate (KR)", line(COLORS["m0"], "-", LW["-"])), ("solid: stable", line(INK, "-", LW["-"]))),
+               (("one condensed unit", line(COLORS["m1"], "-", LW["-"])), ("dashed: metastable", line(INK, "--", LW["--"]))),
+               (("two condensed units", line(COLORS["m2"], "-", LW["-"])), ("dotted: transition", line(MUTED, ":", 0.9))),
+               (("HMC, $N_0$ = 250", markers["HMC, $N_0$ = 250"]), ("HMC, $N_0$ = 500", markers["HMC, $N_0$ = 500"]))]
     entries = [entry for column in columns for entry in column]
-    fig.legend([h for _, h in entries], [l for l, _ in entries], loc="outside upper center", ncol=len(columns),
-               borderpad=0.6, labelspacing=0.2, columnspacing=2.5, handlelength=2.2)
+    if by_kind:
+        entries = [c[0] for c in columns[:3]] + [c[1] for c in columns[:3]] + list(columns[3])
+    style = {"borderpad": 0.3, "labelspacing": 0.2, "columnspacing": 2.5, "handlelength": 2.2, **style}
+    fig.legend([h for _, h in entries], [l for l, _ in entries], loc=loc,
+               ncol=3 if by_kind else len(columns), **style)
 
 
 def single(act):
@@ -61,17 +65,18 @@ def two(gamma):
     return lambda r: r["task"] == "two_index" and r["gamma"] == gamma
 
 
-def slim(ax):
+def weights(ax, scale=1.0):
+    """Line widths of the branches, set by stable / metastable."""
     for line in ax.lines:
-        line.set_linewidth(0.75 * line.get_linewidth())
-        line.set_markersize(0.75 * line.get_markersize())
+        if line.get_marker() in (None, "None", "") and line.get_linestyle() in LW:
+            line.set_linewidth(scale * LW[line.get_linestyle()])
 
 
-def loss_panel(ax, key, select, title, logy):
+def loss_panel(ax, key, select, title, logy, scale=1.0):
     losses(ax, th[key], logy)
     hmc_points(ax, [r for r in hmc if select(r)], lambda r: r["testLoss"], lambda r: r["testLoss_err"])
-    ax.set(title=title, xlabel="α = P / N0", ylabel="test loss")
-    slim(ax)
+    ax.set(title=title, xlabel=r"$\alpha = P/N_0$", ylabel="test loss")
+    weights(ax, scale)
     ax.legend()
     if logy:
         ax.set_yticks([0.02, 0.05, 0.1, 0.2])
@@ -96,9 +101,10 @@ def history(ax, r, key, labels, title):
     ax.plot(t, y, color=INK, lw=0.6)
     levels = [theory(key, l, r["alpha"]) for l in labels]
     for l, v in zip(labels, levels):
-        ax.axhline(v, color=COLOR[l], lw=1.0, zorder=1, ls="-" if stable(key, l, r["alpha"]) else (0, (5, 2)))
+        ax.axhline(v, color=COLORS[l], lw=1.5, zorder=1, ls="-" if stable(key, l, r["alpha"]) else (0, (5, 2)))
         ax.annotate(SHORT[l], (1.0, v), xycoords=("axes fraction", "data"), xytext=(3, 0),
                     textcoords="offset points", va="center", color=INK)
+    ax.spines[["top", "right"]].set_visible(False)    # the histories are not boxed: too many lines
     ax.set_title(title, loc="left", pad=2)
     ax.set_yticks(levels, [f"{v:.3f}" for v in levels])      # only the two theory values
     ax.set_xlim(0, r["trajectories"] / 1000)
@@ -106,7 +112,7 @@ def history(ax, r, key, labels, title):
 
 
 def tag(ax, letter, dx=-0.17, y=1.04):
-    ax.text(dx, y, f"({letter})", transform=ax.transAxes, fontweight="bold")
+    ax.text(dx, y, f"({letter})", transform=ax.transAxes, fontweight="bold", fontsize=FS + 1.5)
 
 
 def save(fig, name):
@@ -114,62 +120,67 @@ def save(fig, name):
         fig.savefig(os.path.join(REPO, "figures", f"{name}.{ext}"), dpi=220)
 
 
-# main text
-fig = plt.figure(figsize=(WIDTH, 2.2), layout="constrained")
-fig.get_layout_engine().set(h_pad=0.01, hspace=0.0)      # more height for the histories
-grid = fig.add_gridspec(3, 3, width_ratios=(1, 1, 1.15))
-a, b = fig.add_subplot(grid[:, 0]), fig.add_subplot(grid[:, 1])
-# alpha = 2 is left out of the main figure only: its markers crowd the circled point i (it stays in the data and tables)
-loss_panel(a, "relu", lambda r: single("relu")(r) and abs(r["alpha"] - 2.0) > 1e-9, "ReLU teacher and student", False)
-loss_panel(b, "two0.5", two(0.5), "two-index teacher, γ = 0.5", True)
-runs = [(a, "i", pick(single("relu"), 500, 2.1), "relu", ("m0", "m1"), "ReLU, N0 = 500, α = 2.1"),
-        (b, "ii", pick(two(0.5), 250, 4.0), "two0.5", ("m0", "m1"), "γ = 0.5, N0 = 250, α = 4"),
-        (b, "iii", pick(two(0.5), 250, 10.0), "two0.5", ("m1", "m2"), "γ = 0.5, N0 = 250, α = 10")]
-for row, (parent, mark, r, key, labels, title) in enumerate(runs):
-    parent.plot(r["alpha"], r["testLoss"], "o", ms=9, mfc="none", mec=INK, mew=0.7, zorder=6)
-    parent.annotate(mark, (r["alpha"], r["testLoss"]), xytext=(-9, -9), textcoords="offset points",
-                    ha="right", va="top", style="italic")
-    ax = fig.add_subplot(grid[row, 2])
-    history(ax, r, key, labels, f"{mark}: {title}")
-    if row == 0:
-        tag(ax, "c", -0.2, 1.22)
-    if row == 1:
-        ax.set_ylabel("test loss")
-    if row == 2:
-        ax.set_xlabel("HMC epochs / 1000")
-    else:
-        ax.tick_params(labelbottom=False)
-tag(a, "a")
-tag(b, "b")
-b.set_xticks([4, 6, 8, 10, 12, 14])
-shared_legend(fig, (a, b))
+# the two panels of the main text; the second is drawn again (cut in alpha) in the supplement
+# alpha = 2 is left out of the ReLU panel: its markers crowd the point at alpha = 2.1 (it stays in the data and tables)
+RELU = ("relu", lambda r: single("relu")(r) and abs(r["alpha"] - 2.0) > 1e-9)
+TWO = ("two0.5", two(0.5))
+RUNS = [("i", two(0.5), 250, 4.0, "two0.5", ("m0", "m1"), r"$N_0 = 250$, $\alpha = 4$"),
+        ("ii", two(0.5), 250, 10.0, "two0.5", ("m1", "m2"), r"$N_0 = 250$, $\alpha = 10$")]
+
+
+def two_index_ticks(ax):
+    ax.set_yticks([0.02, 0.05, 0.1])
+    ax.set_yticklabels(["0.02", "0.05", "0.1"])
+
+
+# main text: one column
+fig = plt.figure(figsize=(COLUMN, 2.0), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.02)
+panels, below = fig.subfigures(2, 1, height_ratios=(1.53, 0.47))
+a, b = panels.subplots(1, 2)
+loss_panel(a, *RELU, "ReLU teacher", False, scale=0.75)
+loss_panel(b, *TWO, r"two-index, $\gamma = 0.5$", True, scale=0.75)
+b.set_ylabel("")
+b.set_xticks([4, 8, 12])
+two_index_ticks(b)
+a.set_xticks([1, 2, 3, 4])
+tag(a, "a", -0.27)
+tag(b, "b", -0.2)
+shared_legend(below, (a, b), loc="center", by_kind=True, fontsize=FS - 1, handlelength=1.4, handletextpad=0.4,
+              columnspacing=1.0, borderpad=0.0, labelspacing=0.25)
 save(fig, "fig_main")
 
-# appendix: (a) erf, (b) gamma = 1, (c) condensed unit
-fig = plt.figure(figsize=(WIDTH, 2.6), layout="constrained")
-grid = fig.add_gridspec(1, 3)
-a, b, c = (fig.add_subplot(grid[0, j]) for j in range(3))
-loss_panel(a, "erf", single("erf"), "erf teacher and student", False)
-loss_panel(b, "two1", two(1.0), "two-index teacher, γ = 1", True)
-rows = branch(th["erf"], "m1")
-al = np.array([r["alpha"] for r in rows])
-ac = th["erf"]["transitions"]["m0->m1"]
-x = np.unique(np.append(al, ac))
-for name, values in (("readout c", [r["units"][0]["c"] for r in rows]),
-                     ("cosine with teacher", [r["units"][0]["cosine"][0] for r in rows])):
-    y = np.interp(x, al, values)
-    c.plot(x[x >= ac], y[x >= ac], "-", color=COLOR["m1"], lw=1.5)
-    c.plot(x[x <= ac], y[x <= ac], "--", color=COLOR["m1"], lw=0.9)
-    c.annotate(name, (5.4, np.interp(5.4, al, values)), xytext=(0, -7), textcoords="offset points",
-               ha="center", va="top")
-c.axvline(ac, color=MUTED, ls=":", lw=0.8)
-condensed = [r for r in hmc if single("erf")(r) and r.get("units") and r["units"]["cosine"][0][0] > 0.5]
-hmc_points(c, condensed, lambda r: r["units"]["c"][0], lambda r: r["units"]["c_std"][0])
-hmc_points(c, condensed, lambda r: r["units"]["cosine"][0][0], lambda r: r["units"]["cosine_std"][0][0])
-slim(c)
-c.set(title="condensed unit (erf)", xlabel="α = P / N0")
-shared_legend(fig, (a, b))
-for ax, letter in zip((a, b, c), "abc"):
-    tag(ax, letter)
+# supplement, one row: (a), (b), the other two teachers; (c) the gamma = 0.5 panel of the main text;
+# (d) the Monte Carlo histories of the two runs circled in (c).
+fig = plt.figure(figsize=(WIDTH, 2.15), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.025, h_pad=0.01, hspace=0.02, wspace=0.02)
+grid = fig.add_gridspec(2, 4, width_ratios=(1, 1, 1, 1.15))
+a, b, c = (fig.add_subplot(grid[:, j]) for j in range(3))
+loss_panel(a, "erf", single("erf"), "erf teacher", False, scale=0.75)
+loss_panel(b, "two1", two(1.0), r"two-index, $\gamma = 1$", True, scale=0.75)
+loss_panel(c, *TWO, r"two-index, $\gamma = 0.5$", True, scale=0.75)
+a.set_xticks([2, 3, 4, 5, 6])
+b.set(xticks=[4, 6, 8, 10], ylabel="")
+c.set(xlim=(2.5, 11.4), ylim=(0.0145, 0.175), xticks=[3, 5, 7, 9, 11], ylabel="")
+two_index_ticks(c)
+
+for row, (mark, select, N0, alpha, key, labels, title) in enumerate(RUNS):
+    r = pick(select, N0, alpha)
+    c.plot(alpha, r["testLoss"], "o", ms=8, mfc="none", mec=INK, mew=0.7, zorder=6)
+    c.annotate(mark, (alpha, r["testLoss"]), xytext=(-7, -7), textcoords="offset points",
+               ha="right", va="top", style="italic")
+    ax = fig.add_subplot(grid[row, 3])
+    history(ax, r, key, labels, f"{mark}: {title}")
+    ax.set_xticks([0, 5, 10, 15, 20])
+    ax.set_ylabel("test loss")
+    if row == 0:
+        tag(ax, "d", -0.3, 1.09)
+        ax.tick_params(labelbottom=False)
+    else:
+        ax.set_xlabel("HMC epochs / 1000")
+tag(a, "a", -0.27)
+tag(b, "b", -0.2)
+tag(c, "c", -0.2)
+shared_legend(fig, (a, b, c))
 
 save(fig, "fig_appendix")

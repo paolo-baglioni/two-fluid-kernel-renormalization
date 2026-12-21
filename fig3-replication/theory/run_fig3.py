@@ -44,17 +44,24 @@ def record(p, st, info, label):
                 units=p.unit_observables(st), state=st.to_dict(), **info)
 
 
+TOL = 1e-9    # largest change of any variable in one step of the fixed-point map
+
+
 def solve(case, m, alpha, start):
     p = problem(case, m, alpha)
-    st, info = p.solve(start, tol=2e-7 if m < 2 else 3e-6, max_iter=400)
+    st, info = p.solve(start, tol=TOL, max_iter=1500)
     if not info["converged"]:                      # slower, plain damping
-        st, info = p.solve(st, tol=2e-7 if m < 2 else 3e-6, max_iter=400, damping=0.35, memory=4)
+        st, info = p.solve(st, tol=TOL, max_iter=1500, damping=0.35, memory=4)
     return p, st, info
 
 
-def alive(st):
-    """A branch of sector m must keep m distinct active units."""
-    return len(st.c) == 0 or np.min(np.abs(st.c)) > 0.05
+N_UNITS = 250    # smallest width sampled with HMC: sets the size of a bulk readout in the cut below
+
+
+def alive(st, l1=1.0):
+    """Every unit of sector m must stand out of the bulk: the posterior second moment of a bulk readout v is
+    Q / l1 and c = v / sqrt(N), so a unit counts as condensed if |c| > 3 sqrt(Q / (l1 N))."""
+    return len(st.c) == 0 or np.min(np.abs(st.c)) > 3.0 * np.sqrt(st.Q / (l1 * N_UNITS))
 
 
 def run_case(name, out):
