@@ -16,8 +16,13 @@ report/
 *.npz
 *.pkl
 output*.txt
+# ... except the analysed results that the figure scripts read
+!figures/**/*.npy
 
 # generated SLURM scripts (written by jobSetup.ipynb) and the test suite
 hmc-code/sbatch/
 th-code/sbatch/
 th-code/tests/
+
+# figures written by the scripts in figures/
+figures/**/*.pdf

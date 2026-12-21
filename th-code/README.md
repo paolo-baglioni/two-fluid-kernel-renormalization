@@ -25,7 +25,7 @@ them in different files: infinite width (`iw`), kernel renormalization (`kr`) an
 
 ## Run
 ```
-conda activate for-numpyro                                   # numpy, scipy, torch, torchvision
+conda activate condensate-env                                # see ../condensate-env.yml and ../README.md
 python main.py --task mnist --labels 4 9 --N1 1000 --P 500 1000 2000 4000         # N fixed, P changes
 python main.py --task mnist --labels 0 1 --N1 250 500 1000 2000 --P 1000          # P fixed, N changes
 python main.py --task mnist --labels 4 9 --N1 500 1000 2000 --P 1000 2000 4000    # alpha = P/N1 = 2 fixed

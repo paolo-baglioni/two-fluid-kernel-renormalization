@@ -11,7 +11,6 @@ and appends the observables to it while it samples.  It prints to stdout only (r
     python main.py --task mnist --labels 0 1 --P 1000 --act relu --s 16          # lambda1 = s, T = 0.05 / s (Fig. 3)
     python main.py --task cifar --labels 0 1 --N0 3072 --P 1000 --act relu --s 1000
     python main.py --task mnist --labels 4 9 --P 4000 --collapsed             # readouts integrated analytically
-    python main.py --task mnist --labels 4 9 --P 4000 --saveCondensate        # also save n. of condensed units
     python main.py --task mnist --labels 4 9 --P 4000 --saveReadouts          # also save the readouts vbar (Fig. 1c)
     python main.py --task mnist --labels 4 9 --P 11000 --act relu --warmup 2000 \
         --initFrom ../hmc-runs/hmc-mnist49_relu_N0_784_N1_1000_L_1_l0_1.0_l1_1.0_P_6000_Pt_1000_wp_1000_T_0.05
@@ -30,14 +29,11 @@ Output in ../hmc-runs/<name>/ (NpyAppendArray files, one value per saved sample)
     parameters.json               the parameters used (= the command line)
     trainLoss.npy, testLoss.npy   MSE of the sampled network (full sampler) or of the exact conditional predictor
                                   E_v[(f - y)^2 | W] (--collapsed)
-    Q.npy                         bulk renormalization  Q = l1 < vbar_i^2 + Cov_ii >  over the non-condensed units
-                                  (readouts given W, observables.py; a unit is condensed if |vbar_i| sqrt(l1) > thr)
-    nCondensed.npy                number of condensed units  (only with --saveCondensate)
-    Qgap.npy                      Q_eff of the Letter: the same average over the units that are not GAPPED, i.e. not
-                                  above thr AND separated by a gap from the rest (observables.gap_condensed: sorted
-                                  |vbar_i| sqrt(l1), cut at the largest ratio between consecutive values among the units
-                                  above thr, including the last one above against the first below)
-    nGap.npy                      number of gapped units  (only with --saveCondensate)
+    Qbulk.npy                     bulk renormalization  Q = l1 < vbar_i^2 + Cov_ii >  over the non-condensed units
+                                  (readouts given W, observables.py).  Condensed units, per sample (SM Sec. S1): sort
+                                  z_i = |vbar_i| sqrt(l1) in decreasing order; if the largest ratio z_(j) / z_(j+1),
+                                  j = 1 ... kmax (20), is >= rstar (1.55), the j units above it are condensed, else none
+    nCond.npy                     number of condensed units
     readoutMean.npy               (samples, N1) float32: conditional readout means vbar_i sqrt(l1) of every unit, in prior
                                   standard deviations, unsorted (only with --saveReadouts; 4 N1 bytes per saved sample)
     lastConfig.npz                the last saved configuration of the weights (w1, w_out)
@@ -69,7 +65,7 @@ from data import task_name
 
 PARAMETER_KEYS = ["N0", "N1", "L", "l0", "l1", "P", "Pt", "T", "epochs", "warmup", "savingStep", "bufferSize",
                   "task", "act", "labels", "dataSeed", "teacherAct", "dataDir", "s", "collapsed",
-                  "targetAccept", "seed", "initFrom", "float64", "thr", "saveCondensate", "saveReadouts", "tag",
+                  "targetAccept", "seed", "initFrom", "float64", "rstar", "kmax", "saveReadouts", "tag",
                   "runsDir"]
 
 
@@ -110,8 +106,10 @@ def build_parser():
     g.add_argument("--float64", action="store_true", help="double precision (jax_enable_x64); default: single precision")
     g.add_argument("--progress", action="store_true", help="numpyro progress bar")
     g = p.add_argument_group("observables")
-    g.add_argument("--thr", type=float, default=3.0, help="condensed unit: |vbar_i| sqrt(l1) > thr (prior standard deviations)")
-    g.add_argument("--saveCondensate", action="store_true", help="also save the number of condensed units per sample")
+    g.add_argument("--rstar", type=float, default=1.55, help="condensed units: the largest ratio z_(j) / z_(j+1) between "
+                   "consecutive sorted z_i = |vbar_i| sqrt(l1), j <= kmax, must be >= rstar (1.55: ~99.9%% quantile for a "
+                   "Gaussian bulk of 1000 units); the j units above it are condensed")
+    g.add_argument("--kmax", type=int, default=20, help="the gap is searched among the ratios j = 1 ... kmax")
     g.add_argument("--saveReadouts", action="store_true", help="also save the conditional readout means vbar_i sqrt(l1) of all "
                    "the units per sample (readoutMean.npy, N1 floats per sample: the readout spectrum of Fig. 1c)")
     g = p.add_argument_group("run folder")
@@ -237,9 +235,9 @@ def run(prm):
     print(f" warmup epochs : {warmupEpochs}\n stints : {emptyings} of {stintEpochs} epochs ({bufferSize} saved samples each)\n")
 
     # OBSERVABLES AND OUTPUT
-    readout_fn = jax.jit(obs.make_readout_observables(features, l1, T, prm["thr"], x, y, xt, yt))
-    names = (["trainLoss", "testLoss", "Q", "Qgap"] + (["nCondensed", "nGap"] if prm["saveCondensate"] else [])
-             + (["readoutMean"] if prm["saveReadouts"] else []))
+    readout_fn = jax.jit(obs.make_readout_observables(features, l1, T, x, y, xt, yt,
+                                                         rstar=prm["rstar"], kmax=prm["kmax"]))
+    names = ["trainLoss", "testLoss", "Qbulk", "nCond"] + (["readoutMean"] if prm["saveReadouts"] else [])
     ckpt_path = os.path.join(folder, "checkpoint.pkl")
     ckpt = None
     if prm["resume"]:
@@ -261,7 +259,7 @@ def run(prm):
     nSaved = ckpt["nSaved"] if ckpt else 0
     rows = {n: (len(np.load(os.path.join(folder, n + ".npy"), mmap_mode="r"))
                 if ckpt is not None and os.path.exists(os.path.join(folder, n + ".npy")) else 0) for n in names}
-    for n in names:                                    # an output added on a restart (e.g. Qgap, nGap, readoutMean of a
+    for n in names:                                    # an output added on a restart (e.g. Qbulk, nCond, readoutMean of a
         if ckpt is not None and rows[n] < nSaved:      # run started with an older version) starts at this point
             print(f" {n}.npy: {rows[n]} rows against {nSaved} samples of the chain (output added on a restart): "
                   f"its rows are the LAST samples of the chain")
@@ -279,7 +277,7 @@ def run(prm):
         nonlocal nSaved
         t0 = time.time()
         r = obs.map_over_samples(readout_fn, samples, L, has_readout)
-        res = {k: r[k] for k in ("Q", "nCondensed", "Qgap", "nGap", "readoutMean")}
+        res = {k: r[k] for k in ("Qbulk", "nCond", "readoutMean")}
         if has_readout:
             res["trainLoss"] = BNNclass.computeMse(bnn, samples, x, y, 1)
             res["testLoss"] = BNNclass.computeMse(bnn, samples, xt, yt, 1)
@@ -288,11 +286,10 @@ def run(prm):
         for n in names:
             out[n].append(np.ascontiguousarray(np.asarray(res[n], dtype=np.float32 if n == "readoutMean" else np.float64)))
             rows[n] += len(res[n])
-        nSaved += len(res["Q"])
+        nSaved += len(res["Qbulk"])
         checkpoint(stint)
         msg = (f" stint {stint:5d}: train {float(jnp.mean(res['trainLoss'])):.5f}  test {float(jnp.mean(res['testLoss'])):.5f}"
-               f"  Q {float(jnp.mean(res['Q'])):.4f}  n_cond {float(jnp.mean(res['nCondensed'])):.2f}"
-               f"  Qgap {float(jnp.mean(res['Qgap'])):.4f}  n_gap {float(jnp.mean(res['nGap'])):.2f}")
+               f"  Qbulk {float(jnp.mean(res['Qbulk'])):.4f}  n_cond {float(jnp.mean(res['nCond'])):.2f}")
         print(msg + f"  [{time.time() - t0:.1f}s obs, {time.time() - beginTime:.0f}s total]", flush=True)
 
     # SAMPLING
