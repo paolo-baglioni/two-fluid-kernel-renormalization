@@ -4,6 +4,8 @@
 readouts, the 2F-KR bulk and the KR bulk.  Same colours and line styles as fig2.py, single-column width."""
 import json
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")     # fixed non-interactive backend: the same layout on every machine (no window is opened)
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 from scipy.stats import norm

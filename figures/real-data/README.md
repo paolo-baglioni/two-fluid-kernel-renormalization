@@ -10,6 +10,7 @@ figures/real-data/
 ├── fig2.py                     Fig. 2: test loss on five tasks
 ├── figS1.py                    Fig. S1: train loss and bulk Q on the same five tasks
 ├── mplstyle_parma_deepfc.py    matplotlib style (font sizes, column width), imported by the three scripts
+├── pdf/                        reference copies of the three figures, as written by the scripts
 ├── hmc-results/                HMC averages and errors, already analysed
 └── th-results/<task>/          theory curves: infinite width (NNGP), KR and 2F-KR
 ```
@@ -27,6 +28,15 @@ python3 figS1.py                  # writes figS1.pdf
 ```
 Each script takes a few seconds and prints the path of the PDF it saved. The paths are relative to the
 script, so the scripts can be started from any directory.
+
+The scripts use the non-interactive `Agg` backend of matplotlib and open no window. With the versions of
+`condensate-env` (matplotlib 3.10.6 and its bundled fonts) the output does not depend on the screen or on the
+interactive backend of the machine, so two runs give the same figure pixel for pixel. This was checked on
+macOS. The folder `pdf/` holds the output of the three scripts, to compare with your own run.
+
+Fig. 2 and Fig. S1 of the paper are the output of `fig2.py` and `figS1.py`. Panels (b) and (c) of Fig. 1 are
+the output of `fig1.py`. The sketch of panel (a) was redrawn by hand for the paper, so the published Fig. 1
+differs from the output of `fig1.py` in that panel and in the page layout.
 
 ## What each figure shows
 
@@ -68,18 +78,22 @@ same numbers in plain text, one line per `P`.
 ### `th-results/<task>/`
 
 One folder per task (`mnist49_erf`, `fashion19_erf`, `fashion59_erf`, `mnist01_relu`, `mnist49_relu`,
-`cifar01_relu`), copied without changes from the run folders written by `th-code/main.py`. The theory points
+`cifar01_relu`), copied without changes from the run folders written by `th-code/main.py` (arrays rebuilt
+with `--collect` by the version of `th-code` in this repository). The theory points
 are at `P = 250, 500, 1000, 1500, 2000, 3000, 4000, 6000, 11000` (`10000` for CIFAR-10).
 
 - `trainLoss-iw.npy`, `testLoss-iw.npy`: infinite width (NNGP). Rows `[P, loss, bias, variance, N1, P]`.
 - `trainLoss-kr.npy`, `testLoss-kr.npy`: KR, same rows.
-- `trainLoss-2fkr.npy`, `testLoss-2fkr.npy`: 2F-KR, same rows.
+- `trainLoss-2fkr.npy`, `testLoss-2fkr.npy`: 2F-KR, same rows. The losses are those of the sector `m*` alone
+  (the sectors are not averaged), like `Q` and the readouts.
 - `orderParams-kr.npy`: rows `[P, Q_KR, N1, P]`.
 - `orderParams-2fkr.npy`: rows `[P, Q_KR, Q_2FKR, m*, N1, P, F(m*), number of sectors]`.
 - `readouts-2fkr.npy`: standard deviation of the bulk readouts in units of the prior standard deviation.
   Row 1 is KR and row 2 is 2F-KR (row 0 is `P`). Used in panel (c) of Fig. 1.
 - `sectors-2fkr.json`: for every `P`, every sector `m` that was evaluated, with `F(m)`, `Q_m`, the losses and
   the condensed readouts. Panel (c) of Fig. 1 takes the condensed readouts of the sector `m*` from here.
+  The entry `pi` holds the weights `e^F(m)` normalized over the sectors. It is a diagnostic and enters no
+  observable.
 - `parameters.json`: the parameters of the run and the command line that produced it.
 
 The full description of these files is in `th-code/README.md`.

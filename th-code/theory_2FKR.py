@@ -12,7 +12,7 @@ deepbays.rkgp.FC_1HL (preprocess / optimize / predict / averageLoss):
     gp.preprocess(Xtrain, Ytrain)          # NNGP kernel K = U diag(k) U^T and labels in its eigenbasis
     gp.computeTestsetKernels(Xtest)        # optional, before optimize(): test predictions of every sector for free
     gp.optimize(Q0=1.)                     # KR saddle (m = 0), then the sectors m = 1, 2, ... and the occupation m*
-    Ypred = gp.predict(Xtest)              # 2F-KR predictor (sectors weighted with e^F(m)); sector=m, "mStar", "kr",
+    Ypred = gp.predict(Xtest)              # 2F-KR predictor = the sector m*; sector=m, "mStar", "kr",
                                            # or "iw": the infinite-width (NNGP) predictor, Q = 1 (also before optimize)
     mse, bias, var = gp.averageLoss(Ytest)
     gp.readout_spectrum()                  # readouts of the two fluids: condensed |u_a| and bulk sigma_v (S15)
@@ -77,7 +77,7 @@ Algorithm ("The closure and its algorithm" of the Supplemental Material)
      step 2 and the one with the largest F (the best variational bound) is the sector; m* = argmax_m F(m).
   Predictor (S13): GP with the two-fluid kernel K_R = Q_m K / l1 + sum_c phi_c phi_c^T / (l1 N1), averaged over the
   samples of q:  <eps> = (y0 - <Gamma>)^2 + <sigma^2> + Var(Gamma)   (bias + variance); losses of the theory =
-  average over the sectors with weights e^F(m); the sectors m* +- 1 give the band of Fig. 2.
+  those of the sector m* alone (no average over the sectors); the sectors m* +- 1 give the band of Fig. 2.
 
 Everything is computed on the given dataset in the eigenbasis of K.  Cost: one P x P eigendecomposition, then
 O(P^2 m) per evaluation of R_m.  Double precision throughout.
@@ -831,12 +831,13 @@ class FC_1HL_2FKR():
         self._set_occupation()
 
     def _set_occupation(self):
-        """F(m), m*, Q and the sector weights pi_m ~ e^F(m) from the sectors found (step 5)."""
+        """F(m), m* and Q from the sectors found (step 5).  Every observable (Q, losses, readouts) is the one of the
+        sector m*; the weights pi_m ~ e^F(m) are saved as a diagnostic only and enter no observable."""
         self.F = np.array([s[CLOSURE]["F"] for s in self.sectors])
         self.mStar = int(np.argmax(self.F))
         self.optQ = self.sectors[self.mStar][CLOSURE]["Q"]
         w = np.exp(self.F - self.F.max())
-        self.pi = w / w.sum()                                                   # sector weights pi_m ~ e^F(m)
+        self.pi = w / w.sum()                                                   # pi_m ~ e^F(m): diagnostic only
 
     # --------------------------------------------------------------------------------------------------------
     # readouts of the two fluids (Fig. 1c of the Letter)
@@ -871,20 +872,15 @@ class FC_1HL_2FKR():
         return "test"
 
     def predict(self, Xtest, sector=None):
-        """Posterior-mean predictor on Xtest (the training inputs, or test inputs).  sector=None: mixture of the
-        sectors with weights pi_m ~ e^F(m); sector=m, 'mStar' or 'kr' (= 0): a single sector; sector='iw': the
+        """Posterior-mean predictor on Xtest (the training inputs, or test inputs).  sector=None: the sector m*
+        (the 2F-KR prediction; the sectors are not averaged); sector=m, 'mStar' or 'kr' (= 0): that sector; sector='iw': the
         infinite-width limit, i.e. the GP with the NNGP kernel K / l1 (KR at Q = 1, no condensate), which needs
         preprocess() only."""
         key = "pred_" + self._which(Xtest)
         if sector == "iw":
             self.Ypred, self.predVar = self._predict(1.0, None, None, key[5:])
-        elif sector is None:
-            Gs = np.stack([s[self.closure][key][0] for s in self.sectors])
-            vs = np.stack([s[self.closure][key][1] for s in self.sectors])
-            self.Ypred = self.pi @ Gs
-            self.predVar = self.pi @ (vs + Gs ** 2) - self.Ypred ** 2
         else:
-            m = {"mStar": self.mStar, "kr": 0}.get(sector, sector)
+            m = {None: self.mStar, "mStar": self.mStar, "kr": 0}.get(sector, sector)
             self.Ypred, self.predVar = self.sectors[int(m)][self.closure][key]
         return self.Ypred
 

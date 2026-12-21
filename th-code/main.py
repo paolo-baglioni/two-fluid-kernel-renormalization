@@ -38,7 +38,7 @@ files of deepbays scripts, plus N1 and P):
     trainLoss-kr.npy,   testLoss-kr.npy     KR (sector m = 0):                rows [x, mse, bias, variance, N1, P]
     orderParams-kr.npy                      KR order parameter:               rows [x, Q_KR, N1, P]
     trainLoss-2fkr.npy, testLoss-2fkr.npy   2F-KR (clipped-curvature closure): rows [x, mse, bias, variance, N1, P]
-                                            mse = bias + variance of the Bayesian predictor, sectors weighted e^F(m)
+                                            mse = bias + variance of the Bayesian predictor of the sector m*
     trainLossBand-2fkr.npy, testLossBand-2fkr.npy   the sectors m* - 1, m*, m* + 1 (the band of Fig. 2 of the Letter):
                                             rows [x, mse(m* - 1), mse(m*), mse(m* + 1), N1, P], nan where there is no sector
     orderParams-2fkr.npy                    rows [x, Q_KR, Q_2FKR (sector m*), m*, N1, P, F(m*), number of sectors]
@@ -353,6 +353,12 @@ def collect(folder, xaxis):
     if not pts:
         LOG.say(" no point in the folder yet", "yellow")
         return []
+    for r in pts:
+        # 2F-KR losses = those of the sector m* alone.  The points saved before 2026-12-21 hold in "train" / "test"
+        # the average over the sectors with weights e^F(m), no longer used: here they are replaced (in memory, the
+        # point files are not touched) by the losses of the sector m*, which every point has
+        for c in r.get("closures", {}).values():
+            c["train"], c["test"] = list(c["sectors"][c["mStar"]]["train"]), list(c["sectors"][c["mStar"]]["test"])
     pts.sort(key=lambda r: (r[xaxis], r["N1"], r["P"]))
     n = len(pts)
     x = np.array([r[xaxis] for r in pts], dtype=float)
@@ -477,7 +483,7 @@ def compute_point(gp, N1, P, y, yt, x, xt, prm):
     gp.predict(xt, sector="kr")
     res["kr"] = dict(Q=gp.optQ_KR, train=list(krTrain), test=list(gp.averageLoss(yt)), bulk=gp.sectors[0][CLOSURE]["bulk"])
     res["iw"] = infinite_width(gp, y, yt, x, xt)
-    gp.predict(x)
+    gp.predict(x)                                       # 2F-KR = the sector m* (the sectors are not averaged)
     train = gp.averageLoss(y)
     gp.predict(xt)
     test = gp.averageLoss(yt)
@@ -506,7 +512,8 @@ def result_text(res):
     rows.append(("KR", res["kr"]["test"][0], res["kr"]["train"][0], f"{res['kr']['Q']:.4f}", ""))
     for c, cl in res["closures"].items():
         u = np.round(np.sort(np.abs(cl["sectors"][cl["mStar"]]["readouts"]))[::-1], 1)
-        rows.append((f"2F-KR, m* = {cl['mStar']}", cl["test"][0], cl["train"][0], f"{cl['Q']:.4f}",
+        star = cl["sectors"][cl["mStar"]]                # the losses of the sector m* (also for the points saved before 2026-12-21)
+        rows.append((f"2F-KR, m* = {cl['mStar']}", star["test"][0], star["train"][0], f"{cl['Q']:.4f}",
                      f"   F = {np.round(cl['F'], 1)}" + (f"   readouts {u}" if len(u) else "")))
     short = "\n".join([f"   {'':18s} {'test':>9s} {'train':>9s} {'Q':>7s}"]
                       + [f"   {n:18s} {te:9.5f} {tr:9.5f} {q:>7s}{extra}" for n, te, tr, q, extra in rows])

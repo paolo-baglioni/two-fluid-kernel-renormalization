@@ -16,6 +16,7 @@ report/
 *.npz
 *.pkl
 output*.txt
+nohup.out
 # ... except the analysed results that the figure scripts read
 !figures/**/*.npy
 
@@ -26,3 +27,5 @@ th-code/tests/
 
 # figures written by the scripts in figures/
 figures/**/*.pdf
+# ... except the reference copies
+!figures/real-data/pdf/*.pdf

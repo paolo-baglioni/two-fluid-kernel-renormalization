@@ -13,8 +13,7 @@ share `data.py`, so the theory and the sampler see exactly the same subsets, nor
 ├── th-code/             theory predictions: infinite width, KR and 2F-KR on the same data → ../th-runs/<name>/
 ├── deepbays/            the version of the deepbays package used by the code (installed from here)
 ├── figures/real-data/   scripts and analysed data that redraw Fig. 1, Fig. 2 and Fig. S1 (no run needed)
-├── condensate-env.yml   the conda environment
-└── REPRODUCE.md         the commands that reproduce Fig. 1, Fig. 2 and Fig. S1
+└── condensate-env.yml   the conda environment
 ```
 
 Each subdirectory has its own `README.md` with the options, the output files and the run procedure.
@@ -32,7 +31,7 @@ environment:
 ```
 pip install "jax[cuda12]==0.10.1"
 ```
-Every command below, in the subdirectories and in `REPRODUCE.md`, assumes `conda activate condensate-env`.
+Every command below and in the subdirectories assumes `conda activate condensate-env`.
 
 ## `hmc-code/` — the simulations
 
@@ -75,7 +74,8 @@ Computes, for a list of couples `(N1, P)` on the same data, the predictions of i
 renormalization (`kr`) and two-fluid kernel renormalization (`2fkr`): KR bulk plus `m` condensed units, with
 the occupation `m*` chosen by the sector free energies `F(m)`. Each sector `m` is found by the Gaussian
 closure (clipped curvature, SM Eq. S21) on the full eigendecomposition of the `P × P` NNGP kernel, recomputed at
-every `P`. CPU only.
+every `P`. CPU only. Every 2F-KR observable that is saved (train and test loss, `Q`, readouts) is the one of the
+sector `m*` alone: the sectors are not averaged.
 
 The bulk readouts of the sector `m*` are Gaussian across units with `σ_v² = Q_m − 1/(1+M)` (SM Sec. S4,
 `readouts-2fkr.npy`), which is what Fig. 1(c) compares with the HMC readouts.
@@ -94,6 +94,16 @@ The bulk readouts of the sector `m*` are Gaussian across units with `σ_v² = Q_
 Output: `../th-runs/<name>/` with `trainLoss-{iw,kr,2fkr}.npy`, `testLoss-{iw,kr,2fkr}.npy`,
 `testLossBand-2fkr.npy`, `orderParams-{kr,2fkr}.npy`, `readouts-2fkr.npy`, `sectors-2fkr.json`,
 `points/`, `output.txt`.
+
+## `figures/real-data/` — the figures
+
+`fig1.py`, `fig2.py` and `figS1.py` redraw Fig. 1, Fig. 2 and Fig. S1 from the analysed HMC results and the theory
+curves stored in the same folder, with no simulation and no theory run:
+```
+cd figures/real-data
+python3 fig2.py              # writes fig2.pdf next to the script
+```
+`figures/real-data/README.md` describes the data files and how they were produced.
 
 ## Typical workflow
 

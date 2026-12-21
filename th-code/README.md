@@ -57,7 +57,7 @@ files written by the deepbays scripts.
 - `trainLoss-kr.npy`, `testLoss-kr.npy` — KR (sector `m = 0`): rows `[x, mse, bias, variance, N1, P]`.
   `orderParams-kr.npy` — rows `[x, Q_KR, N1, P]`.
 - `trainLoss-2fkr.npy`, `testLoss-2fkr.npy` — 2F-KR with the clipped-curvature closure of the paper (S21), same rows.
-  `mse = bias + variance` of the Bayesian predictor; the sectors are weighted with `e^F(m)` (in practice `m*`).
+  `mse = bias + variance` of the Bayesian predictor; the losses are those of the sector `m*` alone (the sectors are not averaged).
 - `trainLossBand-2fkr.npy`, `testLossBand-2fkr.npy` — rows `[x, mse(m*−1), mse(m*), mse(m*+1), N1, P]`: the band of
   Fig. 2 of the Letter (`nan` where the sector does not exist).
 - `orderParams-2fkr.npy` — rows `[x, Q_KR, Q_2FKR (sector m*), m*, N1, P, F(m*), number of sectors]`.
@@ -206,7 +206,8 @@ the slow part). The cost of a sector grows as `P² m`.
 0. **Infinite width**: the GP with the NNGP kernel, `Γ = κ(x0)ᵀ(Tλ1 + K)⁻¹y`, i.e. KR at `Q = 1`
    (`gp.predict(X, sector="iw")`, available after `preprocess`).
 6. **Predictor** (S13): GP with `K_R = Q_m K/λ1 + Σ_c φ_cφ_cᵀ/(λ1 N1)` for every sample, averaged over the samples:
-   bias `(y − ⟨Γ⟩)²`, variance `⟨σ²⟩ + Var(Γ)`; the losses are averaged over the sectors with weights `e^F(m)`.
+   bias `(y − ⟨Γ⟩)²`, variance `⟨σ²⟩ + Var(Γ)`; the losses of the theory are those of the sector `m*` alone. The weights `π_m ∝ e^F(m)` are saved in
+   `sectors-2fkr.json` as a diagnostic and enter no observable.
 7. **Bulk readouts** (Eq. 4, S14–S15): in the sector `m`, `v̄_i √λ1 ~ N(0, Q_m − 1/(1+M))` with
    `M = tr(A⁻¹K)/(λ1 N1)` at `Q_m`; `gp.readout_spectrum()` gives the sorted readouts of the two fluids.
 

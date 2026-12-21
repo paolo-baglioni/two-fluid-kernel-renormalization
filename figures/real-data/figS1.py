@@ -1,4 +1,6 @@
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")     # fixed non-interactive backend: the same layout on every machine (no window is opened)
 import matplotlib.pyplot as plt
 import mplstyle_parma_deepfc as mlpstyle       # style file shipped in this folder
 import os

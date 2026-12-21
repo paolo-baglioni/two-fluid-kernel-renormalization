@@ -18,7 +18,7 @@ the bulk renormalization `Q` and the number of condensed units (gap criterion, S
   `cifar-10-batches-py/`); torchvision downloads a missing dataset there on first use.
 - `observables.py` — readout posterior given `W` (`v̄`, `Cov`) → `Q`, condensed units; collapsed likelihood.
 - `BNNclass.py`, `functions.py` — unchanged from `hmc-nn-debug`. The environment is `../condensate-env.yml`
-  (installation: `../README.md`); `environment.yml` here is the older `for-numpyro` export, no longer used.
+  (installation: `../README.md`).
 
 ## Run
 ```
