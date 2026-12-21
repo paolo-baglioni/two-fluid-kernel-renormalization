@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv-*/
+.py314/
+*.sif
+.apptainer-cache/
+*.o[0-9]*
+data/
+hmc-runs/
+jobs/sbatch/
+jobs/report/
+*.tmp
+.DS_Store

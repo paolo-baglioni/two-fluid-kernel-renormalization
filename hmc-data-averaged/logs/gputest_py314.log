@@ -1,0 +1,76 @@
+name, driver_version, memory.total [MiB]
+NVIDIA L40S, 550.144.03, 46068 MiB
+INFO:    underlay of /usr/bin/nvidia-cuda-mps-server required more than 50 (255) bind mounts
+jax 0.7.2 [CudaDevice(id=0)]
+INFO:    underlay of /usr/bin/nvidia-cuda-mps-server required more than 50 (255) bind mounts
+1. rows: 35, of which the first 20 are warmup samples
+2. trainLoss: max |straight - restarted| = 0.00e+00
+2. testLoss: max |straight - restarted| = 0.00e+00
+2. Q: max |straight - restarted| = 0.00e+00
+3. testLoss 0.24745715 / 0.24745715   Q 0.74551533 / 0.74551533
+3. testLoss 0.16503869 / 0.16503869   Q 1.12844687 / 1.12844687
+4. two_index and --keepConfigs: ok
+ALL CHECKS PASSED
+--- timing: N0 = N = 500, P = 2000, 200 warmup + 200 sampling epochs
+INFO:    underlay of /usr/bin/nvidia-cuda-mps-server required more than 50 (255) bind mounts
+
+ run folder : <repo>/fig3-replication/hmc-timing/hmc-single_index_erf_N0_500_N1_500_L_1_l0_1.0_l1_1.0_P_2000_Pt_10000_wp_200_T_0.05
+ starting procedure : START FROM SCRATCH (new folder)
+
+ running on the GPU
+ GPU device: cuda:0
+ GPU platform: gpu
+ GPU device count: 1
+ device : cuda:0
+ precision : float32
+
+ N0: 500
+ N1: 500
+ L: 1
+ l0: 1.0
+ l1: 1.0
+ P: 2000
+ Pt: 10000
+ T: 0.05
+ epochs: 400
+ warmup: 200
+ savingStep: 10
+ bufferSize: 10
+ task: single_index
+ act: erf
+ labels: [4, 9]
+ dataSeed: 1234
+ teacherAct: erf
+ dataDir: ../data
+ s: None
+ collapsed: False
+ targetAccept: 0.8
+ seed: 0
+ initFrom: None
+ float64: False
+ thr: 3.0
+ saveCondensate: True
+ saveReadouts: False
+ tag: hmc
+ runsDir: <repo>/fig3-replication/hmc-timing
+ gamma: None
+ keepConfigs: False
+ name: hmc-single_index_erf_N0_500_N1_500_L_1_l0_1.0_l1_1.0_P_2000_Pt_10000_wp_200_T_0.05
+ folder: <repo>/fig3-replication/hmc-timing/hmc-single_index_erf_N0_500_N1_500_L_1_l0_1.0_l1_1.0_P_2000_Pt_10000_wp_200_T_0.05
+ command: python3 run.py --task single_index --act erf --N0 500 --N1 500 --P 2000 --Pt 10000 --warmup 200 --epochs 400 --savingStep 10 --bufferSize 10 --saveCondensate --fresh --runsDir <repo>/fig3-replication/hmc-timing
+ fresh: True
+ progress: False
+ resume: False
+ created: 2026-12-10 20:54:40
+
+ x: (2000, 500), y: (2000,) (mean 0.042), xt: (10000, 500)
+ sampler : NUTS on all the weights
+ warmup epochs : 200
+ stints : 2 of 100 epochs (10 saved samples each)
+
+ stint     0: train 0.03824  test 0.10584  Q 0.7330  n_cond 0.20  Qgap 0.7330  n_gap 0.20  [9.9s obs, 35s total]
+ stint     1: train 0.03772  test 0.10431  Q 0.7329  n_cond 0.10  Qgap 0.7329  n_gap 0.10  [1.1s obs, 41s total]
+ stint     2: train 0.03758  test 0.10490  Q 0.7306  n_cond 0.20  Qgap 0.7306  n_gap 0.20  [1.0s obs, 48s total]
+ overhead time : 3.7
+ mc time : 44.1
+timing run: exit 0 after 54 s
