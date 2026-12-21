@@ -1,4 +1,4 @@
-# 2fkr-debug
+# Two-Fluid Kernel Renormalization
 
 Code of *Two-Fluid Kernel Renormalization: Feature Learning as Condensation of Hidden Units in Bayesian
 Networks* (Letter + Supplemental Material). Two independent programs, one per subdirectory, with the same
@@ -8,7 +8,7 @@ where it stopped. Both read the data from `../data` (torchvision layout, downloa
 share `data.py`, so the theory and the sampler see exactly the same subsets, normalization and ±1 labels.
 
 ```
-2fkr-debug/
+two-fluid-kernel-renormalization/
 ├── hmc-code/            HMC (NUTS) sampling of the Bayesian one-hidden-layer network   → ../hmc-runs/<name>/
 ├── th-code/             theory predictions: infinite width, KR and 2F-KR on the same data → ../th-runs/<name>/
 ├── deepbays/            the version of the deepbays package used by the code (installed from here)
@@ -20,8 +20,10 @@ Each subdirectory has its own `README.md` with the options, the output files and
 
 ## Installation (before running anything)
 
-Create the conda environment and install the `deepbays` package of this repository into it:
+Clone the repository, create the conda environment and install the `deepbays` package of this repository into it:
 ```
+git clone https://github.com/paolo-baglioni/two-fluid-kernel-renormalization.git
+cd two-fluid-kernel-renormalization
 conda env create -f condensate-env.yml       # Python 3.13, numpy, scipy, matplotlib, jax, numpyro, torch, torchvision, jupyter
 conda activate condensate-env
 pip install -e ./deepbays                    # the deepbays version shipped here, not the one on PyPI
