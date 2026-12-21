@@ -1,6 +1,6 @@
 # Two-Fluid Kernel Renormalization
 
-Code of *Two-Fluid Kernel Renormalization: Feature Learning as Condensation of Hidden Units in Bayesian
+Code of *Two-Fluid Kernel Renormalization: Condensation of Hidden Units in Bayesian Neural
 Networks* (Letter + Supplemental Material). Two independent programs, one per subdirectory, with the same
 working scheme: every run is one command line, `main.py` creates a run folder named after the parameters,
 saves `parameters.json` and the results there, and can be resubmitted after a walltime kill to continue

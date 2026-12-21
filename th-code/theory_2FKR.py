@@ -3,7 +3,7 @@ theory_2FKR.py -- two-fluid kernel renormalization (2F-KR) at fixed data for a B
 
     f(x) = N1^-1/2 sum_i v_i sigma(w_i . x / sqrt(N0)),   w_i ~ N(0, 1/l0),  v_i ~ N(0, 1/l1),  likelihood variance T,
 
-after "Two-Fluid Kernel Renormalization: Feature Learning as Condensation of Hidden Units in Bayesian Networks",
+after "Two-Fluid Kernel Renormalization: Condensation of Hidden Units in Bayesian Neural Networks",
 Letter and Supplemental Material of 2026-12-01 (equations "Eq. (n)" are those of the Letter, "(Sn)" those of the
 Supplemental Material; fixed data only, no data average).  The class follows the interface of
 deepbays.rkgp.FC_1HL (preprocess / optimize / predict / averageLoss):
