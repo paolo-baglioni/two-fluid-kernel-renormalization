@@ -10,7 +10,7 @@ written from scratch from the theory (not taken from the paper's code, independe
 | `test_theory.py` | checks of the formulas against numerical references |
 | `DERIVATION.md` | the derivation |
 
-The scripts need numpy and scipy only (`condensate-env`, or the pinned `../hmc-data-averaged/requirements/theory.lock`
+The scripts need numpy, scipy and numba (`condensate-env`, or the pinned `../hmc-data-averaged/requirements/theory.lock`
 with `bash ../hmc-data-averaged/setup_env.sh theory`).  Run from `th-data-averaged/`:
 
 ```bash

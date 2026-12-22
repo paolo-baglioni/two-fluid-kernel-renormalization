@@ -15,7 +15,7 @@ reused for the theory.
 ## 1. Redraw the figures (a few seconds, no run needed)
 
 ```
-conda activate condensate-env              # numpy, scipy, matplotlib; installation in README.md
+conda activate condensate-env              # numpy, scipy, matplotlib, numba; installation in README.md
 cd figures/data-averaged
 python3 fig3.py                            # fig3.pdf   (Fig. 3 of the Letter, one column)
 python3 figS2.py                           # figS2.pdf  (Fig. S2 of the Supplemental Material)
@@ -31,7 +31,7 @@ python test_theory.py                      # checks of the formulas
 python run_fig3.py relu erf two0.5 two1    # writes ../figures/data-averaged/th-results/<case>.json
 ```
 
-Needs numpy and scipy. The derivation is in `th-data-averaged/DERIVATION.md`, the results in `th-data-averaged/README.md`.
+Needs numpy, scipy and numba (all in `condensate-env`). The derivation is in `th-data-averaged/DERIVATION.md`, the results in `th-data-averaged/README.md`.
 
 ## 3. Rerun the HMC simulations (Parma cluster, GPU)
 
